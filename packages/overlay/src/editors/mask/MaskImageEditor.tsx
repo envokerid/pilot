@@ -64,7 +64,7 @@ const TYPE_SAMPLES: Partial<Record<MaskType, Mask>> = {
 };
 
 /**
- * A mask previewed: in the frame of the other mask icons, the accent masked
+ * A mask previewed: in the rounded frame of the mask type icons, the accent masked
  * by it (its layers, intersected as the editor writes them), so each chip
  * shows its own direction and fade. A custom mask and none have icons of
  * their own (a custom one may be an image, which wouldn't read at 12px).

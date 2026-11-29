@@ -1,6 +1,8 @@
-/* A mask's preview (chips, the type select): the frame of the other mask
-   icons (contrast-high at 20%, 1px), and over it the accent, masked by the
-   mask. Also in the panel, so a scope of its own. 12px, square. */
+/* A mask's preview (chips, the type select): the rounded frame of the mask
+   type icons (mask-none, mask-custom: contrast-high at 20%, a 1px line, its
+   corners 2.5px outside), and over it the accent, masked by the mask, with
+   the same corners (as mask-custom's fade). Also in the panel, so a scope of
+   its own. 12px, square. */
 @scope (.mask-swatch) {
   :scope {
     position: relative;
@@ -8,12 +10,14 @@
     flex: none;
     width: 12px;
     height: 12px;
+    border-radius: 2.5px;
     box-shadow: inset 0 0 0 1px hsl(from var(--plt-color-contrast-high) h s l / 0.2);
   }
 
   .mask-fill {
     position: absolute;
     inset: 0;
+    border-radius: 2.5px;
     background: var(--plt-color-accent);
   }
 }

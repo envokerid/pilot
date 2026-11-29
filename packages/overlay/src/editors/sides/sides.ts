@@ -15,11 +15,8 @@ export interface SidesConfig {
   shorthand: string;
   /** Each side's property, when it isn't `<shorthand>-<side>` (inset's are `top`, `left`…). */
   sideProperty?: (side: SideName) => string;
-  /**
-   * The view button's icons: `<icons>-all` for one value, `<icons>-top`… for
-   * each side. Defaults to the box sides (`sides-all`, `side-top`…).
-   */
-  icons?: "inset" | "margin" | "padding";
+  /** The view button's icons: `<icons>-all` for one value, `<icons>-top`… for each side. */
+  icons: "inset" | "margin" | "padding";
   /** Split, each row labeled by its side's property (`padding-top`…), as gap's (the owner's, to try); else the title on the first. */
   rowLabels?: boolean;
   /** The box-model area each side's field shows on the page; none when absent. */
@@ -50,7 +47,7 @@ export function sidesEditor(config: SidesConfig): PropertyEditor {
     property: config.sideProperty?.(side) ?? `${s}-${side}`,
     label: `${config.title} ${side}`,
     rowLabel: config.rowLabels ? (config.sideProperty?.(side) ?? `${s}-${side}`) : undefined,
-    icon: (config.icons ? `${config.icons}-${side}` : `side-${side}`) as IconName,
+    icon: `${config.icons}-${side}` as IconName,
     area: config.box ? { box: config.box, side } : undefined,
     aliases: [a[side], ...logical[side]],
   }));
@@ -59,7 +56,7 @@ export function sidesEditor(config: SidesConfig): PropertyEditor {
     label: config.label,
     title: config.title,
     shorthand: s,
-    icon: config.icons ? `${config.icons}-all` : "sides-all",
+    icon: `${config.icons}-all`,
     allAliases: [a.all],
     parts,
     pairs: [

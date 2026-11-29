@@ -59,7 +59,7 @@ describe("justify-content", () => {
   it("nothing set: the trigger and the Select option show the crossed-out frame, without the squares", () => {
     mount();
     const frame = (el: Element) => el.querySelector(".option-icon svg") as SVGElement;
-    expect(frame(trigger()).querySelector("g")?.getAttribute("opacity")).toBe("0.2");
+    expect(frame(trigger()).querySelector("path")?.getAttribute("opacity")).toBe("0.2");
     expect(frame(trigger()).querySelectorAll("rect")).toHaveLength(0);
     act(() => trigger().click());
     expect(frame(options()[0] as HTMLElement).querySelectorAll("rect")).toHaveLength(0);

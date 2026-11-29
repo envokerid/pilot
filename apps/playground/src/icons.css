@@ -1,0 +1,168 @@
+/* The icon gallery (icons.html): Pilot's icons on Pilot's own background, in its tokens (tokens.css, on .root). */
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: #0a0a0a;
+}
+
+.root {
+  min-height: 100vh;
+  color: var(--plt-color-contrast-high);
+  font-family: ui-sans-serif, system-ui, -apple-system, sans-serif;
+  font-size: 13px;
+}
+
+.gallery {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 32px 16px;
+}
+
+.gallery-header {
+  margin-bottom: 24px;
+
+  h1 {
+    margin: 0 0 8px;
+    font-size: 24px;
+    font-weight: 600;
+  }
+
+  a {
+    color: inherit;
+  }
+}
+
+.gallery-eyebrow,
+.gallery-lead,
+.gallery-note {
+  margin: 0 0 8px;
+  color: var(--plt-color-contrast-low);
+}
+
+.gallery-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+  margin: 16px 0 8px;
+}
+
+.gallery-search {
+  width: 240px;
+  height: 32px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--plt-color-background);
+  box-shadow: inset 0 0 0 1px var(--plt-color-border);
+  color: inherit;
+  font: inherit;
+}
+
+.gallery-colors {
+  display: flex;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+
+  legend {
+    float: left;
+    margin-right: 4px;
+    color: var(--plt-color-contrast-low);
+  }
+
+  label {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+}
+
+.gallery-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tile {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px;
+  border-radius: 8px;
+  background: var(--plt-color-background);
+  box-shadow: inset 0 0 0 1px var(--plt-color-border);
+}
+
+.tile-preview {
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: 112px;
+  border-radius: 6px;
+  background: var(--plt-color-background-dark);
+}
+
+/* 4×: zoom keeps the SVG crisp, and its own width and height. */
+.tile-large {
+  zoom: 4;
+}
+
+.tile-actual {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+}
+
+.tile-info {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.tile-name {
+  overflow: hidden;
+  font-family: ui-monospace, Menlo, monospace;
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tile-size {
+  flex: none;
+  color: var(--plt-color-contrast-low);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.tile-copy {
+  height: 28px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--plt-color-background-light);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+
+  &:hover {
+    background: hsl(from var(--plt-color-contrast-high) h s l / 0.2);
+  }
+}
+
+.gallery-empty {
+  color: var(--plt-color-contrast-low);
+}
+
+/* As the overlay draws them (Icon.css). */
+.icon {
+  display: block;
+  flex: none;
+}

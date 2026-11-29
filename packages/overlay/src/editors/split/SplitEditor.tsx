@@ -20,7 +20,7 @@ export interface SplitPart {
   property: string;
   /** The field's accessible name: `padding top`, `row-gap`. */
   label: string;
-  /** Its icon in the view button (sides view): `side-top`, `gap-row`. */
+  /** Its icon in the view button (sides view): `padding-top`, `gap-row`. */
   icon: IconName;
   /**
    * Its own label in the parts view, level with its field (gap's `gap-x`,
@@ -46,7 +46,7 @@ export interface SplitConfig {
   title: string;
   /** The shorthand the one-value field writes: `padding`, `gap`. */
   shorthand: string;
-  /** The view button's icon in the one-value view: `sides-all`, `gap-all`. */
+  /** The view button's icon in the one-value view: `padding-all`, `gap-all`. */
   icon: IconName;
   /**
    * Search words that land on the one value (`p`, `gap`). Otherwise the

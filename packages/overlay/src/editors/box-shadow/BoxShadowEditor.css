@@ -1,6 +1,6 @@
 /* A shadow's icon (BoxShadowEditor.tsx, the owner's icons) in a 12px slot,
    so its 12px frame lines up with the other icons': outer and custom are
-   taller (their shadow hangs 2px below the frame), the outer ring larger (1px
+   taller (their shadow hangs 1px below the frame), the outer ring larger (1px
    past each side of it). In chips and the type menu. */
 @scope (.shadow-icon) {
   :scope {

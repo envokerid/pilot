@@ -1,5 +1,5 @@
 import type { Condition } from "./condition.ts";
-import type { ElementState, WidthRange } from "@pilot/protocol";
+import { type ElementState, type WidthRange, describeWidths } from "@pilot/protocol";
 import { mediaRange } from "../dom/breakpoints.ts";
 import { type Declared, type MatchedRule, baseValue, beats, declarationsOf, rangeValue, resolve } from "../dom/declared.ts";
 import type { EditableElement } from "../dom/target.ts";
@@ -221,6 +221,30 @@ export function keyFor(
   if (chip) return chip;
   if (condition) return "base";
   return targetAt(element, property, states, width, history);
+}
+
+/**
+ * With several selected and no chip, where an edit of `properties` goes on each (keyFor), when that isn't the
+ * same for all (one card's `lg:pt-8`, the other's base `pt-4`): each place, `from 1024px` or `Base` (a shorthand
+ * whose sides go apart, its places joined), with how many go there, in the elements' order. Null when they agree.
+ */
+export function mixedReach(
+  elements: readonly EditableElement[],
+  properties: readonly string[],
+  chip: WidthChip | null | undefined,
+  states: readonly ElementState[] | undefined,
+  width: number,
+  history: EditHistory,
+): { place: string; count: number }[] | null {
+  if (elements.length < 2 || chip) return null;
+  const label = (key: WidthKey) => (key === "base" ? "Base" : describeWidths(key));
+  const places = elements.map((el) => {
+    const keys = properties.flatMap((p) => longhandsOf(p)).map((p) => keyFor(el, p, chip, states, width, history));
+    return [...new Set(keys.map(label))].join(" and ");
+  });
+  const counts = new Map<string, number>();
+  for (const place of places) counts.set(place, (counts.get(place) ?? 0) + 1);
+  return counts.size > 1 ? [...counts].map(([place, count]) => ({ place, count })) : null;
 }
 
 /** The page's own value at a place: its rule for exactly those widths, or its base value. */

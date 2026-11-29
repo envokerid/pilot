@@ -95,6 +95,7 @@ One line per item. Tick it when it ships; the details go in the doc for its area
 - [x] The project's own conditions: listed in the `/` menu by their Tailwind name or CSS, fields showing their values, edits sent as changes to their rule. [property-dialog.md](property-dialog.md), *Conditions*.
 - [x] Edits under the project's condition beside its rule; clearing removing its value; conditions with the element's own states listed.
 - [x] Comments under a condition; several selected elements (the conditions they share, Mixed values); conditions inside a width following the width chip.
+- [x] Several selected going to different widths: the footer says where on how many.
 - [x] Container queries checked after done: the browser asked through a probe whether one holds for the element.
 - [ ] Conditions, next: the owner's design of the pill and the force state spot
 - [x] Changes for widths and states in the page's CSS too: beside the project's rule for them, else placed among its breakpoints or after the base (a state); no state forced on the element while its pill is set ([edits.md](edits.md), *The preview*)
@@ -208,4 +209,3 @@ Items marked *(chat loop)* were for an agent's chat running Pilot over MCP, up t
 - Which property editors ship in v1, and how should related properties be grouped?
 - Values typed in the search (`pt-4` + Enter, Tailwind-style) are left out for now: the search only finds properties. Revisit once more editors exist.
 - After a click selects an element, should select mode stay on (current behavior) or switch off so the page is interactive again?
-- **Pinned (the owner, 2026-11-26): several selected elements with different reaches.** With edits following the rule that applies at the window's width, two selected cards can differ (one's `lg:pt-8`, the other's base `pt-4`): each follows its own rule, but how the UI says it isn't designed yet.

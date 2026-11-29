@@ -2,7 +2,7 @@
 import { type ComponentChildren, h, render } from "preact";
 import { useState } from "preact/hooks";
 import { act } from "preact/test-utils";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PropertyPanel } from "./PropertyPanel.tsx";
 
 let container: HTMLElement;
@@ -44,6 +44,17 @@ afterEach(() => {
 });
 
 describe("PropertyPanel", () => {
+  it("opening, its first field takes the focus without scrolling the page (it keeps itself on screen)", () => {
+    render(null, container);
+    act(() => render(h(Panel, { name: "Color" }, h("input", { class: "field" })), container));
+    const focus = vi.spyOn(HTMLElement.prototype, "focus");
+    toggle("Color", true);
+    expect(focus).toHaveBeenCalled();
+    for (const call of focus.mock.calls) expect(call[0]).toEqual({ preventScroll: true });
+    expect((container.querySelector("input") as HTMLInputElement) === document.activeElement).toBe(true);
+    focus.mockRestore();
+  });
+
   it("one open at a time: opening one closes the others, as replaced (the focus stays in the new one)", () => {
     toggle("Shadow", true);
     expect(shown()).toEqual(["Shadow"]);

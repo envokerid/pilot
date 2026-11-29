@@ -119,7 +119,9 @@ export function PropertyPanel({ title, beside, anchor, onClose, children, footer
     if (layer === undefined) return;
     const active = (ref.current?.getRootNode() as ShadowRoot | Document | undefined)?.activeElement;
     if (active && ref.current?.contains(active)) return;
-    ref.current?.querySelector<HTMLElement>(`.panel-rows ${FOCUSABLE}`)?.focus();
+    // Without scrolling: the panel keeps itself on screen, and on its first frame (its height not measured yet) it
+    // may still reach past the window's bottom, which the browser scrolled the page to show (2026-11-28).
+    ref.current?.querySelector<HTMLElement>(`.panel-rows ${FOCUSABLE}`)?.focus({ preventScroll: true });
   }, [layer]);
 
   const box = beside();
@@ -162,7 +164,7 @@ export function PropertyPanel({ title, beside, anchor, onClose, children, footer
     if (!all.length || !wrap) return;
     e.preventDefault();
     e.stopPropagation();
-    (e.shiftKey ? all.at(-1) : all[0])?.focus();
+    (e.shiftKey ? all.at(-1) : all[0])?.focus({ preventScroll: true });
   };
 
   // Focus gone nowhere (Enter in a field blurs it): the panel keeps it, so
@@ -171,7 +173,7 @@ export function PropertyPanel({ title, beside, anchor, onClose, children, footer
     if (e.relatedTarget) return;
     requestAnimationFrame(() => {
       const panel = ref.current;
-      if (panel?.isConnected && !(panel.getRootNode() as ShadowRoot | Document).activeElement) panel.focus();
+      if (panel?.isConnected && !(panel.getRootNode() as ShadowRoot | Document).activeElement) panel.focus({ preventScroll: true });
     });
   };
 

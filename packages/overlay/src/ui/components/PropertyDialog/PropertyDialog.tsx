@@ -7,7 +7,7 @@ import { type Condition, conditionKey } from "../../../edits/condition.ts";
 import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from "preact/hooks";
 import type { BoxArea } from "../../../dom/boxModel.ts";
 import type { EditableElement } from "../../../dom/target.ts";
-import { type Span, type WidthKey, applyChange, hasWidthRules, keyFor, pageValueAt, spansOf } from "../../../edits/reach.ts";
+import { type Span, type WidthKey, applyChange, hasWidthRules, keyFor, mixedReach, pageValueAt, spansOf } from "../../../edits/reach.ts";
 import { type WidthChip, clickWidth, partialWidth, sameChip, takeWidths, widthToFinish } from "../../../edits/widths.ts";
 import { EditHistory, type RecordedChange, longhandsOf } from "../../../edits/history.ts";
 import { editors as allEditors, matchEditors } from "../../../editors/registry.ts";
@@ -369,6 +369,9 @@ export function PropertyDialog({
   // Under a condition, Pilot's own rule for it: no bars among the page's breakpoints.
   const reach = usedEditor && !condition ? reachOf(element, usedEditor, history, states, widths, windowWidth) : null;
   const reachKey = reach ? JSON.stringify(reach) : "";
+  // Several selected, no chip: the property in use goes to different widths on them (one's `lg:pt-8`, another's
+  // base `pt-4`). Each follows its own rule; the footer says so (the owner's call, 2026-11-28).
+  const mixed = usedEditor && others.length && !condition ? mixedReach([element, ...others], propertiesOf(usedEditor), widths, states, windowWidth, history) : null;
   useEffect(() => onReach?.(reach), [reachKey]);
   useEffect(() => () => onReach?.(null), []);
 
@@ -610,7 +613,7 @@ export function PropertyDialog({
               <ScrollThumb target={listRef} />
             </div>
             <footer class="footer" data-area={editorHint ? "editor-hint" : focusArea} aria-live="polite">
-              {editorHint ?? (forced ? <ForcedHint /> : <Hint area={focusArea} />)}
+              {editorHint ?? (forced ? <ForcedHint /> : mixed ? <MixedReachHint places={mixed} /> : <Hint area={focusArea} />)}
             </footer>
           </>
         )}
@@ -950,6 +953,11 @@ function Hint({ area }: { area: "search" | "editor" }) {
       <kbd>Tab</kbd> or <kbd>Enter</kbd> to edit
     </>
   );
+}
+
+/** The footer while the selected elements' edits go to different widths: where, on how many. */
+function MixedReachHint({ places }: { places: { place: string; count: number }[] }) {
+  return <>Widths differ: {places.map((p) => `${p.place} on ${p.count}`).join(", ")}</>;
 }
 
 /** The footer while a value is forced by the element's style attribute: why the page doesn't change. */

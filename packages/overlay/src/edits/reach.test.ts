@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { EditHistory } from "./history.ts";
-import { applyChange, hasWidthRules, spansOf, targetAt } from "./reach.ts";
+import { applyChange, hasWidthRules, mixedReach, spansOf, targetAt } from "./reach.ts";
 
 let style: HTMLStyleElement;
 let element: HTMLElement;
@@ -122,6 +122,37 @@ describe("applyChange", () => {
     for (const el of [element, other]) applyChange(history, el, "padding-top", "12px", undefined, { width: 900 });
     expect(history.valueOf(element, "padding-top", { min: 768 })).toBe("12px");
     expect(history.valueOf(other, "padding-top", "base")).toBe("12px");
+    other.remove();
+  });
+});
+
+describe("mixedReach: several selected going to different widths, for the footer", () => {
+  it("where each goes and on how many, when they differ; nothing when they agree, with a chip, or one selected", () => {
+    const other = document.createElement("div");
+    other.className = "plain";
+    const twin = document.createElement("div");
+    twin.className = "card";
+    document.body.append(other, twin);
+    expect(mixedReach([element, twin, other], ["padding-top"], null, undefined, 900, history)).toEqual([
+      { place: "from 768px", count: 2 },
+      { place: "Base", count: 1 },
+    ]);
+    expect(mixedReach([element, twin], ["padding-top"], null, undefined, 900, history)).toBeNull();
+    expect(mixedReach([element, other], ["padding-top"], { min: 768 }, undefined, 900, history)).toBeNull();
+    expect(mixedReach([element], ["padding-top"], null, undefined, 900, history)).toBeNull();
+    // Below md, both are at their base.
+    expect(mixedReach([element, other], ["padding-top"], null, undefined, 500, history)).toBeNull();
+    other.remove();
+    twin.remove();
+  });
+
+  it("a shorthand whose sides go apart: its places joined", () => {
+    const other = document.createElement("div");
+    document.body.append(other);
+    expect(mixedReach([element, other], ["padding"], null, undefined, 1100, history)).toEqual([
+      { place: "from 1024px and Base", count: 1 },
+      { place: "Base", count: 1 },
+    ]);
     other.remove();
   });
 });

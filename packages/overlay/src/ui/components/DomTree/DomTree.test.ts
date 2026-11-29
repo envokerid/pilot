@@ -48,10 +48,10 @@ const key = (k: string) =>
   });
 
 describe("DomTree", () => {
-  it("opens down to the selection, one level into it", () => {
+  it("<html> first, then <body>, open; then down to the selection, one level into it", () => {
     selected = page.querySelector(".actions");
     mount();
-    expect(rows()).toEqual(["1:main", "2:section#hero", "3:h1", "3:div*", "4:a", "4:a", "2:footer#foot"]);
+    expect(rows()).toEqual(["1:html", "2:body", "3:main", "4:section#hero", "5:h1", "5:div*", "6:a", "6:a", "4:footer#foot"]);
   });
 
   it("hovering a row highlights its element; clicking selects it", () => {
@@ -71,18 +71,18 @@ describe("DomTree", () => {
     mount();
     key("ArrowDown");
     expect(selected).toBe(page.querySelector(".actions"));
-    expect(rows()).toEqual(["1:main", "2:section#hero", "3:h1", "3:div*", "2:footer#foot"]);
+    expect(rows()).toEqual(["1:html", "2:body", "3:main", "4:section#hero", "5:h1", "5:div*", "4:footer#foot"]);
     key("ArrowDown");
     expect(selected).toBe(page.querySelector("#foot"));
     key("ArrowUp");
     key("ArrowRight");
-    expect(rows()).toEqual(["1:main", "2:section#hero", "3:h1", "3:div*", "4:a", "4:a", "2:footer#foot"]);
+    expect(rows()).toEqual(["1:html", "2:body", "3:main", "4:section#hero", "5:h1", "5:div*", "6:a", "6:a", "4:footer#foot"]);
     key("ArrowRight");
     expect(selected).toBe(page.querySelector(".actions a"));
     key("ArrowLeft");
     expect(selected).toBe(page.querySelector(".actions"));
     key("ArrowLeft");
-    expect(rows()).toEqual(["1:main", "2:section#hero", "3:h1", "3:div*", "2:footer#foot"]);
+    expect(rows()).toEqual(["1:html", "2:body", "3:main", "4:section#hero", "5:h1", "5:div*", "4:footer#foot"]);
     key("ArrowUp");
     expect(selected).toBe(page.querySelector("h1"));
   });
@@ -92,12 +92,12 @@ describe("DomTree", () => {
     mount();
     const div = [...container.querySelectorAll(".row")].find((r) => r.querySelector(".tag")?.textContent === "div") as HTMLElement;
     act(() => div.click());
-    expect(rows()).toEqual(["1:main", "2:section#hero", "3:h1", "3:div*", "2:footer#foot"]);
+    expect(rows()).toEqual(["1:html", "2:body", "3:main", "4:section#hero", "5:h1", "5:div*", "4:footer#foot"]);
     selected = page.querySelector("#hero");
     mount();
     selected = page.querySelector(".actions");
     mount();
-    expect(rows()).toEqual(["1:main", "2:section#hero", "3:h1", "3:div*", "4:a", "4:a", "2:footer#foot"]);
+    expect(rows()).toEqual(["1:html", "2:body", "3:main", "4:section#hero", "5:h1", "5:div*", "6:a", "6:a", "4:footer#foot"]);
   });
 
   it("→ and ← never scroll the list sideways", () => {
@@ -135,5 +135,21 @@ describe("panelPosition", () => {
   it("moves up, and in from the edges, to stay on screen", () => {
     expect(panelPosition({ left: 900, top: 600 }, 300, viewport)).toEqual({ left: 1000 - 260 - 8, top: 800 - 300 - 8 });
     expect(panelPosition({ left: -50, top: -20 }, 300, viewport)).toEqual({ left: 8, top: 8 });
+  });
+});
+
+describe("<html> and <body>, the top rows", () => {
+  it("selectable, and ← from their children goes up to them", () => {
+    selected = page;
+    mount();
+    key("ArrowLeft");
+    key("ArrowLeft");
+    expect(selected).toBe(document.body);
+    const body = [...container.querySelectorAll(".row")].find((r) => r.querySelector(".tag")?.textContent === "body") as HTMLElement;
+    act(() => body.click());
+    expect(selected).toBe(document.body);
+    key("ArrowLeft");
+    key("ArrowLeft");
+    expect(selected).toBe(document.documentElement);
   });
 });

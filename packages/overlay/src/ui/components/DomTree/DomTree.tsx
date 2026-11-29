@@ -95,8 +95,10 @@ export function DomTree({ selected, also = [], onHover, onSelect, onClose, veile
   const root = document.body;
   // Open down to the selection from the first render, so the panel opens
   // centered on its real height (and the effect below keeps it following).
+  // The rows start at `<html>` (its `<head>` left out), with `<body>` under it, both open.
+  const top = document.documentElement;
   const [expanded, setExpanded] = useState<Set<Element>>(() =>
-    selected ? new Set([...ancestorsWithin(selected, root), selected]) : new Set(),
+    selected ? new Set([top, root, ...ancestorsWithin(selected, root), selected]) : new Set([top, root]),
   );
   const [tick, refresh] = useReducer((n: number) => n + 1, 0);
   const listRef = useRef<HTMLDivElement>(null);
@@ -189,6 +191,8 @@ export function DomTree({ selected, also = [], onHover, onSelect, onClose, veile
     if (!selected || fromHere) return;
     setExpanded((prev) => {
       const next = new Set(prev);
+      next.add(top);
+      next.add(root);
       for (const el of ancestorsWithin(selected, root)) next.add(el);
       next.add(selected);
       return next;
@@ -209,7 +213,7 @@ export function DomTree({ selected, also = [], onHover, onSelect, onClose, veile
     };
   }, []);
 
-  const rows = view === "dom" ? domRows(root, expanded) : [];
+  const rows = view === "dom" ? domRows(top, expanded, true) : [];
   const selectedIndex = rows.findIndex((r) => !r.pseudo && r.element === selected);
 
   // Keep the selected row in view, sideways too: its name, not the whole
@@ -274,7 +278,7 @@ export function DomTree({ selected, also = [], onHover, onSelect, onClose, veile
         break;
       case "ArrowLeft":
         if (current?.expanded) toggle(current.element, false);
-        else if (current?.element.parentElement && current.element.parentElement !== root) pick(current.element.parentElement);
+        else if (current?.element.parentElement && current.element !== top) pick(current.element.parentElement);
         break;
       case "Escape":
         onClose();

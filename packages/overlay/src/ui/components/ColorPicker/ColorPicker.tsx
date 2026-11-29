@@ -115,6 +115,16 @@ function OklchArea({ hue }: { hue: number }) {
   return <canvas class="color-area-canvas" ref={canvas} aria-hidden="true" />;
 }
 
+/** Color properties whose value with nothing set is the element's text color (CSS's `currentcolor`). */
+const TEXT_COLOR_DEFAULT =
+  /^(?:border(?:-(?:top|right|bottom|left|block|inline)(?:-(?:start|end))?)?-color|outline-color|text-decoration-color|column-rule-color|caret-color|text-emphasis-color)$/;
+
+/** Whether the color is the element's text color: `currentcolor` declared, or nothing set where that's the default. */
+export function isCurrentColor(property: string, color: string): boolean {
+  const c = color.trim();
+  return c ? /^currentcolor$/i.test(c) : TEXT_COLOR_DEFAULT.test(property);
+}
+
 /**
  * Each field's step (↑/↓, the wheel), a drag's pixel (`drag`: finer, so the area's handle follows the pointer, a
  * pixel or two a pixel; with 0.005 a pixel, a dark blue's chroma, whose whole width is ~0.11, jumped ~10px, and the
@@ -151,12 +161,17 @@ function readColor(color: string, computed: string): Color {
  */
 export function ColorPicker({ property, color, computed, opacity, onPick, onRevert, onClose, trigger, beside, anchor }: ColorPickerProps) {
   const held = useHeldDrag();
-  const read = readColor(color, computed);
+  // `currentcolor` read on its own is black (a canvas has no element): the element's, computed.
+  const read = readColor(isCurrentColor(property, color) ? "" : color, computed);
   const alpha = opacity ?? Math.round(read.alpha * 100);
   const [model, setModel] = useState<ColorModel>(() => (/^oklch\(/i.test(color.trim()) ? "OKLCH" : lastModel));
   const [split, setSplit] = useState(lastSplit);
   // A variable (`var(--brand)`): the value field shows its name, the rest its color (computed).
   const variable = /^var\(/i.test(color.trim());
+  // The element's text color (`currentcolor`), declared so or what applies with nothing set (a border's, an
+  // outline's): the fields say it, dimmed, the area and handles show its color (computed), and nothing is written
+  // until a color is typed or dragged (the owner's call, 2026-11-29: black, as if picked, said the wrong thing).
+  const current = isCurrentColor(property, color);
   // The area's color: HSV, so a gray keeps its hue and a black its saturation.
   const [hsv, setHsv] = useState<Hsv>(() => toHsv(read.rgb));
   // The color changed elsewhere (a field, undo): the area follows, keeping what a gray can't say.
@@ -268,7 +283,8 @@ export function ColorPicker({ property, color, computed, opacity, onPick, onReve
     return (
       <PropertyInputText
         key={name}
-        value={String(Number(oklch[key].toFixed(digits)))}
+        value={current ? "" : String(Number(oklch[key].toFixed(digits)))}
+        placeholder={current ? String(Number(oklch[key].toFixed(digits))) : undefined}
         label={name}
         onCommit={(text) => {
           const n = Number.parseFloat(text);
@@ -350,7 +366,8 @@ export function ColorPicker({ property, color, computed, opacity, onPick, onReve
       ) : (
         <PropertyRow label="value" action={model === "OKLCH" ? <span class="split-editor">{splitButton}</span> : undefined}>
           <PropertyInputText
-            value={variable ? bareToken(color) : model === "Hex" ? hex : formatOklch(oklch)}
+            value={current ? "" : variable ? bareToken(color) : model === "Hex" ? hex : formatOklch(oklch)}
+            placeholder={current ? "currentcolor" : undefined}
             label="color value"
             tokens={tokensFor(property)}
             onCommit={commitValue}
@@ -381,6 +398,8 @@ export function ColorPicker({ property, color, computed, opacity, onPick, onReve
   /** The color as the model writes it, for an opacity change (a variable stays one). */
   function currentText(): string {
     if (variable) return color;
+    // The text color with another opacity: `color-mix(in srgb, currentcolor 50%, transparent)`.
+    if (current) return "currentcolor";
     return model === "Hex" ? hexOf(fromHsv(hsv)) : formatOklch(oklch);
   }
 
@@ -393,7 +412,7 @@ export function ColorPicker({ property, color, computed, opacity, onPick, onReve
   function commitValue(text: string) {
     const typed = parseColor(text);
     if (!typed) return;
-    if (/^var\(/i.test(typed)) return onPick(typed, alpha);
+    if (/^var\(/i.test(typed) || /^currentcolor$/i.test(typed)) return onPick(typed, alpha);
     const parsed = colorOf(typed);
     if (!parsed) return;
     const o = parsed.alpha < 1 ? Math.round(parsed.alpha * 100) : alpha;

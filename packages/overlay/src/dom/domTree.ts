@@ -46,9 +46,19 @@ export function pseudoElements(element: Element): Array<"::before" | "::after"> 
   });
 }
 
-/** The rows to show under `root`: each expanded element's children and pseudo-elements, depth first. */
-export function domRows(root: Element, expanded: ReadonlySet<Element>): DomRow[] {
+/**
+ * The rows to show under `root`: each expanded element's children and pseudo-elements, depth first. With
+ * `withRoot`, `root` itself first, the rest one level in (the tree's `<html>`: its own styles and the body's, the
+ * page's background and fonts, are selectable from there, as in the browser's own tree).
+ */
+export function domRows(root: Element, expanded: ReadonlySet<Element>, withRoot = false): DomRow[] {
   const rows: DomRow[] = [];
+  if (withRoot) {
+    const expandable = domChildren(root).length > 0 || pseudoElements(root).length > 0;
+    const open = expandable && expanded.has(root);
+    rows.push({ element: root, ...describe(root), depth: 0, expandable, expanded: open });
+    if (!open) return rows;
+  }
   const walk = (parent: Element, depth: number) => {
     const pseudos = pseudoElements(parent);
     if (pseudos.includes("::before")) rows.push(pseudoRow(parent, "::before", depth));
@@ -60,7 +70,7 @@ export function domRows(root: Element, expanded: ReadonlySet<Element>): DomRow[]
     }
     if (pseudos.includes("::after")) rows.push(pseudoRow(parent, "::after", depth));
   };
-  walk(root, 0);
+  walk(root, withRoot ? 1 : 0);
   return rows;
 }
 

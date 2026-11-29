@@ -53,6 +53,7 @@ img, picture, video, canvas, svg {
    come out equal: 3px in a 12px swatch (4 × 4); a 10px one sets 2px (5 × 5). */
 .color-preview {
   --_square: 3px;
+  border-radius: 2.5px;
 
   background:
     linear-gradient(var(--_color, transparent), var(--_color, transparent)),

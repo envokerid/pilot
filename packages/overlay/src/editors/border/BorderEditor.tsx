@@ -10,6 +10,7 @@ import { PropertyRow } from "../../ui/components/PropertyRow/PropertyRow.tsx";
 import { PropertySelect } from "../../ui/components/PropertySelect/PropertySelect.tsx";
 import { tokensFor } from "../../ui/components/TokenMenu/tokens.ts";
 import { declaredOf, isFromReset, isMixed, MIXED } from "../declared.ts";
+import { shownColor } from "../color/shownColor.ts";
 import { stepField } from "../step.ts";
 import type { PropertyEditor, PropertyEditorProps } from "../types.ts";
 
@@ -137,6 +138,8 @@ function BorderLine({
 }) {
   const at = propertiesAt(where);
   const all = where === "all";
+  // The color the element's border computes to (its text color when it's `currentcolor`): the swatch, the picker.
+  const computedColor = props.values?.[at.color] || props.values?.[propertiesAt("top").color] || "";
   // On every side: the sides' value when they match, else empty ("Mixed").
   const shown = (part: "width" | "style" | "color") => (all ? (sidesMatch(part) ? read("top")[part] || read("all")[part] : "") : read(where)[part]);
   const mixedAt = (part: "width" | "style" | "color") => (all ? !sidesMatch(part) : isMixed(props, at[part]));
@@ -214,7 +217,8 @@ function BorderLine({
           onMouseDown={(e) => e.preventDefault()}
           onClick={() => setPicking(!picking)}
         >
-          <span class="color-preview" style={{ "--_color": color || "currentColor" }} />
+          {/* The element's color: `currentColor` here would be Pilot's own text color, not the element's. */}
+          <span class="color-preview" style={{ "--_color": shownColor(props.element, splitColor(color).color, computedColor) }} />
         </button>
       </div>
       {/* Outside the line: the line's styles (its parts' corners) mustn't reach the picker's fields. */}
@@ -222,7 +226,7 @@ function BorderLine({
         <ColorPicker
           property={at.color}
           color={splitColor(color).color}
-          computed={props.values?.[at.color] || props.values?.[propertiesAt("top").color] || ""}
+          computed={computedColor}
           opacity={splitColor(color).opacity}
           onPick={(next, o, gesture) => write("color", joinColor(next, o), gesture)}
           onRevert={(gesture) => props.onRevert?.(at.color, gesture)}

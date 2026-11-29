@@ -204,3 +204,49 @@ describe("color picker", () => {
     expect(picker()).toBeNull();
   });
 });
+
+describe("the element's text color (currentcolor), as nothing set", async () => {
+  const { ColorPicker, isCurrentColor } = await import("./ColorPicker.tsx");
+  it("a border's color with nothing set is currentcolor; a text color isn't", () => {
+    expect(isCurrentColor("border-top-color", "")).toBe(true);
+    expect(isCurrentColor("outline-color", "")).toBe(true);
+    expect(isCurrentColor("color", "")).toBe(false);
+    expect(isCurrentColor("background-color", "currentColor")).toBe(true);
+    expect(isCurrentColor("border-top-color", "#000000")).toBe(false);
+  });
+
+  it("the value field says currentcolor, dimmed (a placeholder); another opacity keeps it", () => {
+    const picks: Array<[string, number]> = [];
+    act(() => {
+      render(
+        h(ColorPicker, {
+          property: "border-top-color",
+          color: "",
+          computed: "rgb(255, 0, 0)",
+          opacity: null,
+          onPick: (c: string, o: number) => picks.push([c, o]),
+          onRevert: () => {},
+          onClose: () => {},
+          trigger: () => null,
+          beside: () => null,
+          anchor: () => null,
+        }),
+        container,
+      );
+    });
+    const panel = container.querySelector(".property-panel");
+    const value = panel?.querySelector('input[aria-label="color value"]') as HTMLInputElement;
+    expect(value.value).toBe("");
+    expect(value.placeholder).toBe("currentcolor");
+    const opacity = panel?.querySelector('input[aria-label="opacity"]') as HTMLInputElement;
+    act(() => opacity.focus());
+    act(() => {
+      opacity.value = "50%";
+      opacity.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    act(() => {
+      opacity.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    });
+    expect(picks).toEqual([["currentcolor", 50]]);
+  });
+});

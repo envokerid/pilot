@@ -115,11 +115,15 @@ function OklchArea({ hue }: { hue: number }) {
   return <canvas class="color-area-canvas" ref={canvas} aria-hidden="true" />;
 }
 
-/** Each field's step (↑/↓, a drag's pixel) and range. */
+/**
+ * Each field's step (↑/↓, the wheel), a drag's pixel (`drag`: finer, so the area's handle follows the pointer, a
+ * pixel or two a pixel; with 0.005 a pixel, a dark blue's chroma, whose whole width is ~0.11, jumped ~10px, and the
+ * lightness ~8px sideways, the most chroma there changing fast near black: 2026-11-29), and range.
+ */
 const FIELDS = {
-  lightness: { step: 0.01, min: 0, max: 1, digits: 3 },
-  chroma: { step: 0.005, min: 0, max: CHROMA_MAX, digits: 3 },
-  hue: { step: 1, min: 0, max: 360, digits: 1 },
+  lightness: { step: 0.01, drag: 0.002, min: 0, max: 1, digits: 3 },
+  chroma: { step: 0.005, drag: 0.001, min: 0, max: CHROMA_MAX, digits: 3 },
+  hue: { step: 1, drag: 1, min: 0, max: 360, digits: 1 },
 } as const;
 
 /** The color as the picker reads it: its declared text when it can, else what it computes to; black when neither. */
@@ -257,7 +261,7 @@ export function ColorPicker({ property, color, computed, opacity, onPick, onReve
 
   /** A number field of OKLCH: typed, stepped, dragged. */
   const oklchField = (name: keyof typeof FIELDS) => {
-    const { step, min, max, digits } = FIELDS[name];
+    const { step, drag, min, max, digits } = FIELDS[name];
     const key = name === "lightness" ? "l" : name === "chroma" ? "c" : "h";
     const clamp = (n: number) => Math.min(max, Math.max(min, Number(n.toFixed(digits))));
     const set = (n: number, gesture?: object) => pickOklch({ ...oklch, [key]: name === "hue" ? ((n % 360) + 360) % 360 : clamp(n) }, gesture);
@@ -274,9 +278,9 @@ export function ColorPicker({ property, color, computed, opacity, onPick, onReve
         onScrub={(steps, startText, gesture) => {
           const start = Number.parseFloat(startText) || 0;
           // Lightness and chroma held at their ends (past them, the handle stretches: heldDrag); the hue goes round.
-          const { offset, overflow } = name === "hue" ? { offset: steps, overflow: 0 } : held(gesture, steps, start, step, min, max);
+          const { offset, overflow } = name === "hue" ? { offset: steps, overflow: 0 } : held(gesture, steps, start, drag, min, max);
           if (offset === 0) onRevert(gesture);
-          else set(start + offset * step, gesture);
+          else set(start + offset * drag, gesture);
           return overflow;
         }}
       />

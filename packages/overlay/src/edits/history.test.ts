@@ -252,7 +252,7 @@ describe("changes under a condition", () => {
   const recording = () =>
     new EditHistory({
       render: (rules) => {
-        shown = rules.map((r) => ({ property: r.property, value: r.value, ...(r.condition ? { condition: r.condition } : {}) }));
+        shown = rules.map((r) => ({ property: r.property, value: r.value, ...(r.condition ? { condition: r.condition } : {}), ...(r.forced ? { forced: true } : {}) }));
       },
     });
 
@@ -271,13 +271,12 @@ describe("changes under a condition", () => {
     ]);
   });
 
-  it("forced, shown as if it held (the condition left out), the preview only; not forced: as the page says", () => {
+  it("forced, shown as if it held (marked so: the preview makes the project's rules for it hold), the preview only; not forced: as the page says", () => {
     const h = recording();
     h.apply(el, "color", "blue", undefined, { condition: open });
     expect(shown).toEqual([{ property: "color", value: "blue", condition: open }]);
     h.force(open, true);
-    // Its CSS left out, still a condition's change (in Pilot's layer, over the project's rules).
-    expect(shown).toEqual([{ property: "color", value: "blue", condition: {} }]);
+    expect(shown).toEqual([{ property: "color", value: "blue", condition: open, forced: true }]);
     expect(h.forced(open)).toBe(true);
     h.force(open, false);
     expect(shown).toEqual([{ property: "color", value: "blue", condition: open }]);
@@ -293,7 +292,7 @@ describe("changes under a condition", () => {
     expect(shown).toEqual([]);
     expect(h.valueOf(el, "color", "base", undefined, loggedIn)).toBe("red");
     h.force(loggedIn, true);
-    expect(shown).toEqual([{ property: "color", value: "red", condition: {} }]);
+    expect(shown).toEqual([{ property: "color", value: "red", condition: loggedIn, forced: true }]);
   });
 });
 

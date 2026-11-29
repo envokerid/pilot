@@ -40,6 +40,8 @@ interface PropertySearchProps {
   autoFocus?: boolean;
   /** The element edited: what a condition's words are read for (edits/condition.ts). */
   element?: Element;
+  /** The other selected elements: force state is on for them too. */
+  others?: readonly Element[];
   /** A condition described in words, in the modifiers' pill (null: none). */
   condition?: Condition | null;
   /** The condition was set (Create modifier) or removed. Without it, no Create modifier. */
@@ -68,6 +70,7 @@ export function PropertySearch({
   used = NO_MODIFIERS,
   autoFocus = true,
   element,
+  others = NO_ELEMENTS,
   condition = null,
   onConditionChange,
   history,
@@ -305,7 +308,7 @@ export function PropertySearch({
             <>
               {/* A line between the pills and the checkbox (the owner's design), 6px each side: the row's gap. */}
               <span class="pill-separator" aria-hidden="true" />
-              <ForceState condition={condition} history={history} />
+              <ForceState condition={condition} history={history} elements={element ? [element, ...others] : others} />
             </>
           )}
         </div>
@@ -379,6 +382,7 @@ export function PropertySearch({
   );
 }
 
+const NO_ELEMENTS: readonly Element[] = [];
 const NO_MODIFIERS: Modifier[] = [];
 
 /** The `/` menu's row for words that match no modifier: Create modifier, a condition of them. */
@@ -402,11 +406,15 @@ function menuList(used: readonly Modifier[]): Modifier[] {
  * EditHistory.force: the preview only, the page isn't touched. A reading of whether it held right now (true now,
  * false now) and forcing it false were tried first: too many states for one control.
  */
-function ForceState({ condition, history }: { condition: Condition; history: EditHistory }) {
+function ForceState({ condition, history, elements }: { condition: Condition; history: EditHistory; elements: readonly Element[] }) {
   const [on, setOn] = useState(() => history.forced(condition));
   useEffect(() => setOn(history.forced(condition)), [condition]);
+  // Forced on, then other elements selected with the pill still on: forced on them too (as the selection it shows).
+  useEffect(() => {
+    if (history.forced(condition)) history.force(condition, true, elements);
+  }, [condition, ...elements]);
   const set = (next: boolean) => {
-    history.force(condition, next);
+    history.force(condition, next, elements);
     setOn(next);
   };
   return (

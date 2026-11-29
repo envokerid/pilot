@@ -65,7 +65,7 @@ describe("conditionValue: the project's value under one of its conditions", () =
 describe("edits under the project's condition: beside its rule", async () => {
   const { renderAnchored } = await import("./anchored.ts");
 
-  it("a change for it goes beside its rule, never beside the element's own; none of the project's: the layer's", () => {
+  it("a change for it goes beside its rule, never beside the element's own; one the project doesn't have: a rule of its own after the element's, its selector around it", () => {
     document.body.innerHTML = `<div class="card"><span id="t" class="title" data-pilot-edit="7"></span></div>`;
     style.textContent = ".title { color: black; } .card:hover .title { color: red; }";
     const t = document.getElementById("t") as Element;
@@ -76,8 +76,17 @@ describe("edits under the project's condition: beside its rule", async () => {
     const placed = all(style.sheet?.cssRules as CSSRuleList).find((r) => (r as CSSStyleRule).selectorText?.includes('data-pilot-edit="7"')) as CSSStyleRule;
     const where = (placed.parentRule as CSSStyleRule | null)?.selectorText ?? placed.selectorText;
     expect(where.includes(".card:hover .title")).toBe(true);
-    // A condition the project doesn't have: left to Pilot's layer.
-    expect(renderAnchored([{ element: t, property: "color", text: "color: blue;", id: 7, condition: { selector: ".nope:hover &" } }], false)).toHaveLength(1);
+    // A condition the project doesn't have: written as the agent will, right after the element's rule.
+    renderAnchored([], false);
+    expect(renderAnchored([{ element: t, property: "color", text: "color: blue;", id: 7, condition: { selector: ".nope:hover &" } }], false)).toEqual([]);
+    const top = Array.from(style.sheet?.cssRules ?? []).map((r) => (r as CSSStyleRule).selectorText ?? r.cssText);
+    expect(top[0]).toBe(".title");
+    expect(top[1]).toContain(".nope:hover :is(.title)");
+    // Forced: it holds, so the same spot without the condition.
+    renderAnchored([], false);
+    expect(renderAnchored([{ element: t, property: "color", text: "color: blue;", id: 7, condition: { selector: ".nope:hover &" }, forced: true }], false)).toEqual([]);
+    const forced = Array.from(style.sheet?.cssRules ?? []).map((r) => (r as CSSStyleRule).selectorText ?? r.cssText);
+    expect(forced[1]).toMatch(/^:is\(\.title\)/);
     renderAnchored([], false);
   });
 

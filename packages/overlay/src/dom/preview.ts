@@ -4,6 +4,7 @@ import { sameStates, stateSelector } from "../edits/states.ts";
 import type { WidthRange } from "@pilot/protocol";
 import { type AnchorRequest, anchoredElements, renderAnchored } from "./anchored.ts";
 import { type ExclusionRequest, renderExclusions } from "./excluded.ts";
+import { forcedElements, renderForced } from "./forced.ts";
 import { schemeOf, schemeParts } from "./scheme.ts";
 
 /**
@@ -14,22 +15,26 @@ import { schemeOf, schemeParts } from "./scheme.ts";
  * range's changes in their range and the page's own CSS everywhere else.
  *
  *     @layer pilot-preview {
- *       [data-pilot-edit="1"] { padding-top: 24px !important; }
- *       @media (min-width: 1200px) { [data-pilot-edit="1"] { padding-top: 40px !important; } }
+ *       [data-pilot-edit="1"] { padding-top: revert-layer !important; }
+ *       @media (min-width: 1200px) { [data-pilot-edit="1"] { padding-top: 40px; } }
  *     }
  *
- * A change with no widths and no states is the element's base value, and is
- * shown beside the page's own declaration instead, in the page's stylesheet,
- * so the project's breakpoint, state and condition rules still win where
- * they apply (dom/anchored.ts). What follows is the rest: changes for some
- * widths or states, removals, and base values the element declares nowhere.
+ * Most changes aren't here: they're shown in the page's own stylesheets,
+ * where the agent will write them (dom/anchored.ts: beside the project's
+ * declaration for the same widths and states, else a rule of its own right
+ * after the element's rule; dom/forced.ts for a condition forced on), so the
+ * project's breakpoint, state and condition rules still win where they apply.
+ * What follows is the rest: removals that can't skip the project's rule, a
+ * longhand after its shorthand, and elements nothing of the page's matches.
  *
- * Every declaration is `!important` in a layer declared before any of the
- * page's (the <style> is the first in its root), and important declarations
- * in the first layer beat every other stylesheet's, layered or not. So a rule
- * wins over the page's CSS like an inline style did. The one thing it can't
- * beat is the app's own `style` attribute with `!important`. Among Pilot's
- * rules, the later one wins: they're written in the order the changes were made.
+ * The layer is declared before any of the page's (the <style> is the first in
+ * its root), so a normal declaration in it loses to everything else: one
+ * nothing competes with is normal. A removal and a longhand after its
+ * shorthand have to win, so they're `!important`: important declarations in
+ * the first layer beat every other stylesheet's, layered or not. The one
+ * thing they can't beat is the app's own `style` attribute with `!important`.
+ * Among Pilot's rules, the later one wins: they're written in the order the
+ * changes were made.
  *
  * Values are checked and written by the browser (a scratch style
  * declaration), so a value it doesn't accept is left out, like an inline
@@ -56,11 +61,19 @@ export interface PreviewRule {
   condition?: { selector?: string; media?: string; container?: string };
   /** A cleared field the page's CSS declares (EditHistory's removal): `value` is only what shows without it, the layer's fallback. */
   removal?: unknown;
+  /** Its condition forced on (force state): shown as if it held, beside the project's rules made to hold (dom/forced.ts). */
+  forced?: boolean;
 }
 
-/** Where EditHistory shows its changes. Given every rule in effect, in order, each time. */
+/** A condition forced on for an element (force state): the project's rules for it hold there (dom/forced.ts). */
+export interface ForcedCondition {
+  element: Element;
+  condition: { selector?: string; media?: string; container?: string };
+}
+
+/** Where EditHistory shows its changes. Given every rule in effect, in order, and the conditions forced on, each time. */
 export interface Preview {
-  render(rules: PreviewRule[]): void;
+  render(rules: PreviewRule[], forced?: ForcedCondition[]): void;
 }
 
 const ids = new WeakMap<Element, number>();
@@ -70,22 +83,27 @@ const marked = new Set<Element>();
 
 /** The stylesheet preview. One per page: every EditHistory shares the same sheets. */
 export const stylesheetPreview: Preview = {
-  render(rules) {
+  render(rules, forced = []) {
     last = rules;
-    draw(rules, false);
+    lastForced = forced;
+    draw(rules, forced, false);
   },
 };
 
 /** What was last shown, to show again when the page's stylesheets or an element's classes change. */
 let last: PreviewRule[] = [];
+let lastForced: ForcedCondition[] = [];
 
-/** A value shown in the page's own CSS (dom/anchored.ts): all but removals (dom/excluded.ts) and `revert-layer` (only meaningful in Pilot's layer). */
-/** A condition with CSS of its own (forced ones have none: they stay in the layer, over the project's rules). */
+/** A condition with CSS of its own (one in words, not written yet, has none). */
 const hasConditionCss = (rule: PreviewRule) => !!(rule.condition?.selector || rule.condition?.media || rule.condition?.container);
-/** Under a condition, beside the project's rule for it when it has one (dom/anchored.ts conditionSpot), else the layer. */
-const isPlaced = (rule: PreviewRule) => !rule.removal && rule.value !== "revert-layer" && (!rule.condition || hasConditionCss(rule));
+/**
+ * A value shown in the page's own CSS (dom/anchored.ts), where the agent will write it: all but removals
+ * (dom/excluded.ts) and `revert-layer` (only meaningful in Pilot's layer). Under a condition, beside the project's
+ * rule for it (or its copy, forced), else a rule of its own by the element's rules.
+ */
+const isPlaced = (rule: PreviewRule) => !rule.removal && rule.value !== "revert-layer";
 
-function draw(rules: PreviewRule[], check: boolean) {
+function draw(rules: PreviewRule[], forced: ForcedCondition[], check: boolean) {
     const byRoot = new Map<Document | ShadowRoot, string[]>();
     const used = new Set<Element>();
     // Base changes beside the page's declarations; those with nothing to sit beside stay in the layer below.
@@ -105,6 +123,7 @@ function draw(rules: PreviewRule[], check: boolean) {
           widths: rule.widths,
           states: rule.states,
           ...(rule.condition ? { condition: rule.condition } : {}),
+          ...(rule.forced ? { forced: true } : {}),
           rule,
         });
     }
@@ -123,11 +142,19 @@ function draw(rules: PreviewRule[], check: boolean) {
     const excluded = renderExclusions(removals, check);
     const notExcluded = new Set(excluded.left);
     for (const r of removals) if (!notExcluded.has(r)) used.add(r.element);
-    // Pilot's values beside the page's rules; placed again when exclusions changed (beside a skipped rule, they go in its copy).
-    const left = new Set(renderAnchored(requests, check || excluded.changed));
+    // Conditions forced on: the project's rules for them made to hold for the element (after the exclusions: a copy
+    // leaves out what the element clears).
+    const forcedChanged = renderForced(
+      forced.filter((f) => f.element.isConnected && (f.condition.selector || f.condition.media || f.condition.container)).map((f) => ({ ...f, id: idOf(f.element) })),
+      check || excluded.changed,
+    );
+    for (const element of forcedElements()) used.add(element);
+    // Pilot's values beside the page's rules; placed again when exclusions or forced copies changed (beside a skipped
+    // rule, they go in its copy; under a forced condition, in the copy that holds).
+    const left = new Set(renderAnchored(requests, check || excluded.changed || forcedChanged));
     const anchored = new Set([...requests.filter((r) => !left.has(r)).map((r) => r.rule), ...removals.filter((r) => !notExcluded.has(r)).map((r) => r.rule)]);
     for (const rule of anchored) used.add(rule.element);
-    watch(anchored.size > 0);
+    watch(anchored.size > 0 || forcedElements().length > 0);
     const add = (element: Element, text: string, widths?: WidthRange, states?: ElementState[], condition?: PreviewRule["condition"]) => {
       const root = element.getRootNode() as Document | ShadowRoot;
       if (!byRoot.has(root)) byRoot.set(root, []);
@@ -146,12 +173,16 @@ function draw(rules: PreviewRule[], check: boolean) {
       byRoot.get(root)?.push(media ? `@media ${media} { ${rule} }` : rule);
       used.add(element);
     };
-    // A change for some states is a rule for those states (`:hover:active`),
-    // more specific than the element's own, as the agent's will be.
-    for (const rule of rules) {
+    // What's left: removals that couldn't skip the project's rule (`revert-layer`), a longhand after its shorthand,
+    // and values on an element nothing of the page's matches. `!important` only where it has to win over the page's
+    // CSS or Pilot's own rules in it: a removal, a longhand after its shorthand (placed in the page, normal). A value
+    // nothing of the page's competes with is a normal declaration.
+    for (const [i, rule] of rules.entries()) {
       if (anchored.has(rule)) continue;
-      const text = declaration(rule.property, rule.value);
-      if (text) add(rule.element, text, rule.widths, rule.states, rule.condition);
+      const wins = !!rule.removal || rule.value === "revert-layer" || rules.slice(0, i).some((r) => afterShorthand(rule, r));
+      const text = wins ? declaration(rule.property, rule.value) : plainDeclaration(rule.property, rule.value);
+      // Forced: it holds, so no condition around it.
+      if (text) add(rule.element, text, rule.widths, rule.states, rule.forced ? undefined : rule.condition);
     }
     for (const element of used) {
       element.setAttribute(EDIT_ATTRIBUTE, String(idOf(element)));
@@ -211,7 +242,7 @@ function recheck() {
   if (frame) return;
   frame = requestAnimationFrame(() => {
     frame = 0;
-    draw(last, true);
+    draw(last, lastForced, true);
   });
 }
 
@@ -238,7 +269,7 @@ function watch(on: boolean) {
   // The elements shown so: their classes (observed again each draw, as they change).
   classes?.disconnect();
   classes = new MutationObserver(recheck);
-  for (const element of anchoredElements()) {
+  for (const element of new Set([...anchoredElements(), ...forcedElements()])) {
     classes.observe(element, { attributes: true, attributeFilter: ["class"] });
     // In a shadow root: its stylesheets live there.
     const root = element.getRootNode();

@@ -2,8 +2,10 @@ import { type ElementState, type WidthRange, isPseudoElement } from "@pilot/prot
 import { conditionKey } from "../edits/condition.ts";
 import { stateSelector } from "../edits/states.ts";
 import { mediaRange } from "./breakpoints.ts";
-import { type Placed, baseValue, beats, declarationsOf, subjectStates, conditionFound, conditionValue, mediaOf } from "./declared.ts";
+import { type MatchedRule, type Placed, baseValue, beats, conditionalRules, declarationsOf, isFromReset, isUniversal, matchedRules, subjectStates, conditionFound, conditionValue, mediaOf } from "./declared.ts";
 import { copyFor } from "./excluded.ts";
+import { forcedCopyAfter, forcedCopyFor, padding } from "./forced.ts";
+import { conditionOfSelector, staticSubject } from "./conditionSelectors.ts";
 import { schemeOf, schemeParts } from "./scheme.ts";
 
 /**
@@ -32,11 +34,14 @@ import { schemeOf, schemeParts } from "./scheme.ts";
  *       @media (min-width: 900px) { :is(.card):where([data-pilot-edit="3"]) { padding: 24px; } }
  *       :is(.btn):where([data-pilot-edit="3"]):hover { background: red; }
  *
+ * - **By the element's own rules** when the project has nothing for the
+ *   property (or the condition): right after the element's last rule, where
+ *   the agent would add it (ownSpot, anchorOf).
+ *
  * The browser's in-memory copy of the stylesheet only (CSSOM), never the
- * project's files. A property the element declares nowhere (or only in its
- * style attribute), and a removal for a state (`revert-layer`, which only
- * means something in Pilot's layer), have nothing to sit among: the caller
- * shows them in its layer, as before.
+ * project's files. An element nothing of the page's matches, and a removal
+ * for a state (`revert-layer`, which only means something in Pilot's layer),
+ * have nothing to sit among: the caller shows them in its layer.
  *
  * The page can drop or move what Pilot leaned on: a hot reload replaces a
  * stylesheet (Pilot's rule goes with the old one), and a component restyled
@@ -53,14 +58,23 @@ export interface AnchorRequest {
   id: number;
   widths?: WidthRange;
   states?: ElementState[];
-  /** A condition's CSS (edits/condition.ts): beside the project's own rule for it, or nowhere here (Pilot's layer). */
+  /**
+   * A condition's CSS (edits/condition.ts): beside the project's own rule for it, else a rule of its own by the
+   * element's rules, written with the condition's CSS.
+   */
   condition?: { selector?: string; media?: string; container?: string };
+  /**
+   * The condition forced on (force state, dom/forced.ts): beside the copy of the project's rule that holds for the
+   * element, else a rule of its own by the element's rules, without the condition's CSS (it holds).
+   */
+  forced?: boolean;
 }
 
 /** Where a change goes among the page's rules. */
 type Spot = (
   | { kind: "beside"; declared: Placed["declared"]; media?: string }
   | { kind: "after"; unit: CSSRule; selector: string }
+  | { kind: "before"; unit: CSSRule; selector: string }
 ) & {
   /** The project's value it competes with is `!important` (`!pt-4`, `padding: 1rem !important`): Pilot's is too. */
   important: boolean;
@@ -73,7 +87,7 @@ interface Shown {
   text: string;
   important: boolean;
   /** What it's placed by: the declaration it sits beside, or the rule it comes after. */
-  by: CSSStyleDeclaration | CSSRule;
+  by: object;
   /** What Pilot inserted (to take it away), and the declarations it writes (to update in place). */
   rule: CSSRule;
   style: CSSStyleDeclaration;
@@ -82,7 +96,7 @@ interface Shown {
 const shown = new Map<string, Shown>();
 
 const keyOf = (r: AnchorRequest) =>
-  `${r.id}|${r.property}|${r.widths?.min ?? ""}-${r.widths?.max ?? ""}|${r.states?.join(",") ?? ""}|${r.condition ? conditionKey({ words: "", ...r.condition }) : ""}`;
+  `${r.id}|${r.property}|${r.widths?.min ?? ""}-${r.widths?.max ?? ""}|${r.states?.join(",") ?? ""}|${r.condition ? conditionKey({ words: "", ...r.condition }) : ""}|${r.forced ? "forced" : ""}`;
 
 /** The elements with a change shown in the page's CSS now (their classes are watched). */
 export function anchoredElements(): Element[] {
@@ -104,13 +118,13 @@ export function renderAnchored(requests: AnchorRequest[], check: boolean): Ancho
   }
   const left: AnchorRequest[] = [];
   // Several changes placed by the same rule (padding, then padding-top): in the order they were made.
-  const lastBy = new Map<CSSStyleDeclaration | CSSRule, CSSRule>();
+  const lastBy = new Map<object, CSSRule>();
   for (const request of requests) {
     const key = keyOf(request);
     const entry = shown.get(key);
     const looked = !entry || check || !live(entry.rule);
     const spot = looked ? spotFor(request) : null;
-    if (entry && live(entry.rule) && entry.element === request.element && (!looked || (spot && byOf(spot, request.element) === entry.by))) {
+    if (entry && live(entry.rule) && entry.element === request.element && (!looked || (spot && byOf(spot, request) === entry.by))) {
       const important = spot ? spot.important : entry.important;
       if (entry.text !== request.text || entry.important !== important) {
         entry.style.cssText = withImportance(request.text, important);
@@ -128,7 +142,7 @@ export function renderAnchored(requests: AnchorRequest[], check: boolean): Ancho
       left.push(request);
       continue;
     }
-    const by = byOf(spot, request.element);
+    const by = byOf(spot, request);
     const placed = place(spot, request, lastBy.get(by));
     if (!placed) {
       left.push(request);
@@ -140,9 +154,26 @@ export function renderAnchored(requests: AnchorRequest[], check: boolean): Ancho
   return left;
 }
 
-/** What a change is placed by: beside a rule the element skips (a cleared field, dom/excluded.ts), its copy's declarations. */
-const byOf = (spot: Spot, element: Element): CSSStyleDeclaration | CSSRule =>
-  spot.kind === "beside" ? (copyFor(spot.declared.rule, element) ?? spot.declared.rule) : spot.unit;
+/**
+ * What a change is placed by: beside a rule the element skips (a cleared field, dom/excluded.ts), its copy's
+ * declarations; under a forced condition, the copy of the project's rule that holds for the element (dom/forced.ts).
+ */
+const byOf = (spot: Spot, request: AnchorRequest): object =>
+  spot.kind === "beside" ? besideOf(spot.declared.rule, request) : spot.kind === "before" ? beforeKey(spot.unit) : spot.unit;
+
+/**
+ * Changes placed before a rule are kept in order apart from those placed after it: chained together, one placed
+ * before Tailwind's `md:` block went after another's placed after it, and won there (the differential test).
+ */
+const beforeKeys = new WeakMap<CSSRule, object>();
+const beforeKey = (unit: CSSRule): object => {
+  let key = beforeKeys.get(unit);
+  if (!key) beforeKeys.set(unit, (key = {}));
+  return key;
+};
+
+const besideOf = (rule: CSSStyleDeclaration, request: AnchorRequest): CSSStyleDeclaration =>
+  (request.forced ? forcedCopyFor(rule, request.element) : null) ?? copyFor(rule, request.element) ?? rule;
 
 const sameRange = (a: { min?: number; max?: number }, b: { min?: number; max?: number }) => a.min === b.min && a.max === b.max;
 const overlaps = (a: { min?: number; max?: number }, b: { min?: number; max?: number }) =>
@@ -150,13 +181,18 @@ const overlaps = (a: { min?: number; max?: number }, b: { min?: number; max?: nu
 
 /** Where a change goes among the page's rules (see the module's comment), or null: nothing to place it by. */
 function spotFor(request: AnchorRequest): Spot | null {
-  if (request.condition) return conditionSpot(request);
+  // Under a condition: beside the project's rule for it; one it doesn't have, a rule of its own by the element's.
+  if (request.condition) return conditionSpot(request) ?? conditionKindSpot(request) ?? ownSpot(request.element, false);
   const { element, property, states } = request;
   const want = request.widths ?? {};
-  const rules = declarationsOf(element, property, states).flatMap((p) => {
+  const all = declarationsOf(element, property, states).flatMap((p) => {
     const range = p.media ? mediaRange(p.media) : {};
     return range ? [{ placed: p, range }] : [];
   });
+  // A reset's (`*`, preflight's `padding: 0`) isn't the element's design (isFromReset, as the dialog's list): the agent
+  // adds a rule of the element's own rather than change it, so Pilot doesn't place by it, nor write its selector,
+  // which weighs nothing (`:is(*)` lost to the project's `md:pt-6` at lg: the differential test, 2026-11-29).
+  const rules = all.filter((r) => !isFromReset(r.placed.declared, property));
   // The project's own rule for exactly these widths and states: beside the one that wins (the cascade's, `beats`).
   const exact = rules
     .filter((r) => sameRange(r.range, want))
@@ -169,13 +205,22 @@ function spotFor(request: AnchorRequest): Spot | null {
   // states or with none (the base applies in every state). Otherwise the project's `!pt-4` beats Pilot's change and
   // nothing happens on the page while the field shows the new value (the owner's call, 2026-11-27). The agent then
   // changes that declaration, keeping its `!important` (the prompt says so).
-  const competing = states?.length ? [...rules, ...declarationsOf(element, property).flatMap((p) => (p.media ? [] : [{ placed: p, range: {} }]))] : rules;
+  const competing = states?.length ? [...all, ...declarationsOf(element, property).flatMap((p) => (p.media ? [] : [{ placed: p, range: {} }]))] : all;
   const important = competing.some((r) => r.placed.declared.important && overlaps(r.range, want));
   if (exact) return { kind: "beside", declared: exact.placed.declared, ...(exact.placed.media ? { media: exact.placed.media } : {}), important };
+  // A color scheme: where the project keeps its rules for it (Tailwind's `dark:` group comes after its breakpoints;
+  // weighing nothing more than the element's class, its place decides what wins).
+  const scheme = schemeOf(states);
+  const schemed = scheme ? kindSpot(element, kindKey(states ?? [], null), want, important) : null;
+  if (schemed) return schemed;
   // A rule of its own: the element's selector, as its base rule writes it.
-  const base = baseValue(element, property);
-  const selector = base?.rule && base.source !== "inline" ? base.source.selector : rules[0] ? subjectStates(rules[0].placed.declared.source.selector).stripped : null;
-  if (!selector) return null;
+  const found = baseValue(element, property);
+  const base = found && !isFromReset(found, property) ? found : null;
+  const written = base?.rule && base.source !== "inline" ? base.source.selector : rules[0] ? subjectStates(rules[0].placed.declared.source.selector).stripped : null;
+  // A tag's rule (`h3 { … }`) weighs less than the class the agent will add: the element's own selector then.
+  const selector = written && !isOwnSelector(written) ? (anchorOf(element)?.selector ?? written) : written;
+  // Nothing of the project's sets the property: by the element's own rules, where the agent would add it.
+  if (!selector) return ownSpot(element, important);
   // After which rule: among the project's breakpoints for it, else after its rule without one (the state's), else the base.
   const plain = rules.filter((r) => r.range.min === undefined && r.range.max === undefined).at(-1);
   let after = plain;
@@ -188,7 +233,81 @@ function spotFor(request: AnchorRequest): Spot | null {
   }
   const by = after?.placed.declared.rule ?? (base?.rule && base.source !== "inline" ? base.rule : null);
   const unit = by && unitOf(by);
-  return unit ? { kind: "after", unit, selector, important } : null;
+  return unit ? { kind: "after", unit, selector, important } : ownSpot(element, important);
+}
+
+/**
+ * A rule of Pilot's own where the project has none to sit beside (the property set nowhere for the element, a
+ * condition it doesn't have yet): where the agent would add it, a normal declaration (the owner's call, 2026-11-29:
+ * Pilot fakes the code the agent will write; before, these went in Pilot's layer, `!important`, over every rule of
+ * the project's, its breakpoints and states too). Right after the element's own last rule (its classes', not a
+ * reset's for every element, unless that's all there is), at that rule's specificity: it wins over the rules before
+ * it, and the project's breakpoints, states and conditions after it still win where they apply, as Tailwind's
+ * variants come after its utilities and a stylesheet's `.card:hover` after `.card`. An element with no rule without
+ * a breakpoint or a state: right before its first one. Null when nothing of the page's matches it (Pilot's layer).
+ */
+function ownSpot(element: Element, important: boolean): Spot | null {
+  const anchor = anchorOf(element);
+  return anchor ? { ...anchor, important } : null;
+}
+
+/**
+ * The rule a rule of Pilot's own goes by (ownSpot), and the element's own selector as the project writes it (its
+ * weight is what the agent's rule will weigh: one class for a utility). In order: after the element's last rule
+ * without a breakpoint, state or condition (its classes', not a reset's for every element); else before its first
+ * rule with one (Tailwind's `md:`, `hover:`, `group-hover:` classes: the agent's new utility comes before its
+ * variants); else after a reset's rule for every element (`*`); null when nothing of the page's matches it. A reset
+ * isn't the element's own: by `*`, a rule weighs nothing and loses where the agent's class wouldn't (found by the
+ * differential test, 2026-11-29).
+ */
+export function anchorOf(element: Element): { kind: "after" | "before"; unit: CSSRule; selector: string } | null {
+  const isOwn = isOwnSelector;
+  const base = matchedRules(element, undefined, { base: true });
+  const last = base.filter((r) => isOwn(r.selector)).reduce<MatchedRule | undefined>((a, r) => (!a || later(r, a) ? r : a), undefined);
+  const lastUnit = last && unitOf(last.style);
+  if (last && lastUnit) return { kind: "after", unit: lastUnit, selector: subjectStates(last.selector).stripped };
+  // Its rules for breakpoints and states, and under conditions: before the first.
+  const any = matchedRules(element, { states: [], mode: "any" }, { anyMedia: true })
+    .filter((r) => isOwn(r.selector))
+    .map((r) => ({ rule: r, selector: subjectStates(r.selector).stripped }));
+  const conditional = conditionalRules(element)
+    .flatMap((f) => f.rules)
+    .map((r) => ({ rule: r, selector: staticSubject(subjectStates(r.selector).stripped) }))
+    .filter((r) => r.selector !== "*");
+  const first = [...any, ...conditional].reduce<(typeof any)[number] | undefined>((a, r) => (!a || later(a.rule, r.rule) ? r : a), undefined);
+  const firstUnit = first && unitOf(first.rule.style);
+  if (first && firstUnit) return { kind: "before", unit: firstUnit, selector: first.selector };
+  const reset = base.reduce<MatchedRule | undefined>((a, r) => (!a || later(r, a) ? r : a), undefined);
+  const resetUnit = reset && unitOf(reset.style);
+  return reset && resetUnit ? { kind: "after", unit: resetUnit, selector: subjectStates(reset.selector).stripped } : null;
+}
+
+/** A selector of the element's own: a class, an id or an attribute in its subject, not `*` or a tag for every element. */
+function isOwnSelector(selector: string): boolean {
+  return !isUniversal(selector) && /[.#[]/.test(lastCompound(subjectStates(selector).stripped));
+}
+
+/** Whether `a` comes after `b` in the cascade's order: a later layer (unlayered last), else later in the sheets. */
+function later(a: Pick<MatchedRule, "layer" | "order">, b: Pick<MatchedRule, "layer" | "order">): boolean {
+  for (let i = 0; i < Math.max(a.layer.length, b.layer.length); i++) {
+    const [x, y] = [a.layer[i] ?? -1, b.layer[i] ?? -1];
+    if (x !== y) return x > y;
+  }
+  return a.order > b.order;
+}
+
+/** A selector's last compound (its subject), its first selector's when it's a list. */
+function lastCompound(selector: string): string {
+  let depth = 0;
+  let start = 0;
+  for (let i = 0; i < selector.length; i++) {
+    const c = selector[i];
+    if (c === "(" || c === "[") depth++;
+    else if (c === ")" || c === "]") depth--;
+    else if (depth === 0 && c === ",") return selector.slice(start, i);
+    else if (depth === 0 && /[\s>+~]/.test(c as string)) start = i + 1;
+  }
+  return selector.slice(start);
 }
 
 /** `padding-top: 20px;` → `padding-top: 20px !important;` when `important` (each declaration, as the browser writes them). */
@@ -210,7 +329,7 @@ function conditionSpot(request: AnchorRequest): Spot | null {
   const condition = { words: "", ...request.condition };
   const found = conditionFound(request.element, condition, request.states ?? [], request.widths);
   const first = found?.rules[0];
-  if (!found || !first) return null;
+  if (!found || !first) return otherWidthsSpot(request);
   const own = conditionValue(request.element, request.property, condition, request.states ?? [], request.widths);
   const declared: Placed["declared"] =
     own?.rule && own.source !== "inline"
@@ -218,6 +337,120 @@ function conditionSpot(request: AnchorRequest): Spot | null {
       : { value: "", important: false, source: { selector: first.selector }, rule: first.style };
   const media = mediaOf(declared.rule);
   return { kind: "beside", declared, ...(media ? { media } : {}), important: !!own?.important };
+}
+
+/**
+ * The project has the condition (for these states), only not for these widths (`group-hover:` and no
+ * `md:group-hover:`): a rule of Pilot's own right after its last rule for it, where `md:group-hover:` comes after
+ * `group-hover:` in Tailwind's order and in a stylesheet's. After the element's own rules instead, the project's
+ * `group-hover:` came later and won at md (found by the differential test, 2026-11-29). Null when it has none.
+ */
+function otherWidthsSpot(request: AnchorRequest): Spot | null {
+  const key = conditionKey({ words: "", ...request.condition });
+  const states = request.states ?? [];
+  const want = request.widths ?? {};
+  const found = conditionalRules(request.element)
+    .filter((f) => conditionKey(f.condition) === key && f.states.length === states.length && f.states.every((s) => states.includes(s)))
+    .map((f) => ({ range: f.widths ?? {}, rules: f.rules }));
+  if (!found.length) return null;
+  const selector = anchorOf(request.element)?.selector;
+  if (!selector) return null;
+  const latest = (list: typeof found) => list.flatMap((f) => f.rules).reduce<MatchedRule | undefined>((a, r) => (!a || later(r, a) ? r : a), undefined);
+  // Among its rules for other widths as among the project's breakpoints (spotFor): mobile first, desktop first.
+  const plain = found.filter((f) => f.range.min === undefined && f.range.max === undefined);
+  let after: typeof found = [];
+  if (want.min !== undefined && want.max === undefined) after = found.filter((f) => f.range.max === undefined && f.range.min !== undefined && f.range.min <= (want.min as number));
+  else if (want.max !== undefined && want.min === undefined) after = found.filter((f) => f.range.min === undefined && f.range.max !== undefined && f.range.max >= (want.max as number));
+  else if (want.min !== undefined && want.max !== undefined) after = found.filter((f) => (f.range.min !== undefined || f.range.max !== undefined) && overlaps(f.range, want));
+  let by = latest(after.length ? after : want.min === undefined && want.max === undefined ? [] : plain);
+  // For a width: after the element's own rules for it too, when later (a stylesheet's `@media` rules come after its
+  // others; the agent's goes with them, the differential test's plain CSS, 2026-11-29).
+  if (want.min !== undefined || want.max !== undefined) {
+    const own = matchedRules(request.element, undefined, { anyMedia: true }).filter((r) => {
+      const media = mediaOf(r.style);
+      const range = media ? mediaRange(media) : null;
+      return !!range && sameRange(range, want);
+    });
+    const ownLast = own.reduce<MatchedRule | undefined>((a, r) => (!a || later(r, a) ? r : a), undefined);
+    if (ownLast && (!by || later(ownLast, by))) by = ownLast;
+  }
+  const byUnit = by && unitOf(by.style);
+  if (byUnit) return { kind: "after", unit: byUnit, selector, important: false };
+  // The base among its breakpoints (or a width before all of them): before the first.
+  const first = found.flatMap((f) => f.rules).reduce<MatchedRule | undefined>((a, r) => (!a || later(a, r) ? r : a), undefined);
+  const firstUnit = first && unitOf(first.style);
+  return firstUnit ? { kind: "before", unit: firstUnit, selector, important: false } : null;
+}
+
+/**
+ * A rule of Pilot's own among the project's rules of the same kind (a color scheme's, a condition's), when the
+ * element has none of its own for it: after the last piece of the element's stylesheet (its layer) that has one,
+ * for the same widths (a breakpoint's block for a width, outside any for none). That's where the agent's rule
+ * goes: Tailwind keeps each variant's rules together (`dark:` after `md:`, `group-data-*:` after `group-aria-*:`),
+ * and their order decides between rules that weigh the same (the differential test, 2026-11-29). Null when the
+ * project has none of that kind there.
+ */
+function kindSpot(element: Element, kind: Kind, want: WidthRange, important: boolean): Spot | null {
+  const anchor = anchorOf(element);
+  const container = anchor && containerOf(anchor.unit);
+  if (!anchor || !container) return null;
+  const units = Array.from(container.cssRules) as Array<RuleLike & { media?: MediaList }>;
+  const last = units
+    .filter((u) => {
+      if (!hasKind(u, kind)) return false;
+      const range = u.media ? mediaRange(u.media.mediaText) : null;
+      // A width's block for a width; anything else (no media, a device's capability) for none.
+      return range && (range.min !== undefined || range.max !== undefined) ? sameRange(range, want) : want.min === undefined && want.max === undefined;
+    })
+    .at(-1);
+  return last ? { kind: "after", unit: last, selector: anchor.selector, important } : null;
+}
+
+/** A rule's modifiers besides widths: its subject's states (a color scheme among them), and the condition it puts on it. */
+interface Kind {
+  states: string;
+  condition: string;
+}
+
+const kindKey = (states: readonly string[], condition: string | null | undefined): Kind => ({
+  states: [...states].sort().join(","),
+  condition: (condition ?? "").replace(/\s+/g, " ").trim(),
+});
+
+/** Whether a piece of the stylesheet has a rule of exactly `kind` (not Pilot's): one of the project's rules of that kind. */
+function hasKind(rule: RuleLike, kind: Kind): boolean {
+  if (rule.selectorText !== undefined) {
+    if (rule.selectorText.includes("data-pilot-edit")) return false;
+    for (const selector of splitTopLevelCommas(rule.selectorText)) {
+      const subject = subjectStates(selector);
+      const k = kindKey(subject.states, conditionOfSelector(subject.stripped));
+      if (k.states === kind.states && k.condition === kind.condition) return true;
+    }
+  }
+  return Array.from(rule.cssRules ?? []).some((r) => hasKind(r as RuleLike, kind));
+}
+
+function splitTopLevelCommas(selector: string): string[] {
+  const out: string[] = [];
+  let depth = 0;
+  let from = 0;
+  for (let i = 0; i < selector.length; i++) {
+    const c = selector[i];
+    if (c === "(" || c === "[") depth++;
+    else if (c === ")" || c === "]") depth--;
+    else if (c === "," && depth === 0) {
+      out.push(selector.slice(from, i));
+      from = i + 1;
+    }
+  }
+  out.push(selector.slice(from));
+  return out.map((x) => x.trim()).filter(Boolean);
+}
+
+/** A condition the element has no rule for: among the project's rules for it on other elements (kindSpot). */
+function conditionKindSpot(request: AnchorRequest): Spot | null {
+  const selector = request.condition?.selector;
+  return selector ? kindSpot(request.element, kindKey(request.states ?? [], selector), request.widths ?? {}, false) : null;
 }
 
 /**
@@ -271,8 +504,23 @@ function place(spot: Spot, asked: AnchorRequest, after?: CSSRule): { rule: CSSRu
   const own = (selector: string) => {
     // A color scheme the project's way: a class on the root after the subject, or a media condition.
     const scheme = schemeParts(schemeOf(request.states));
-    const rule = `:is(${selector}):where(${where})${scheme.selector}${stateSelector(request.states)} { ${request.text} }`;
-    const media = [request.widths && mediaFor(request.widths), scheme.media].filter(Boolean).join(" and ");
+    const subject = `:is(${selector}):where(${where})`;
+    // A condition the project doesn't have (not forced: forced, it holds): its selector around the element, its media
+    // with the rest, as the agent will write it. Forced, the element alone at the condition's weight: it wins and
+    // loses where the agent's rule would (without it, the project's `md:pt-6` beat a forced `group-hover:` value).
+    const condition = request.forced ? undefined : request.condition;
+    const forcedOn = request.forced ? request.condition?.selector : undefined;
+    const around = condition?.selector
+      ? condition.selector.replace(/&/g, subject)
+      : forcedOn
+        ? `${subject}${padding(forcedOn.replace(/&/g, subject), subject)}`
+        : subject;
+    const body = `${around}${scheme.selector}${stateSelector(request.states)} { ${request.text} }`;
+    const rule = condition?.container ? `@container ${condition.container} { ${body} }` : body;
+    // A media type (`print`) first, as CSS wants it.
+    const its = condition?.media ? wrapMedia(condition.media) : "";
+    const type = /^[a-z]+$/i.test(its);
+    const media = [type && its, request.widths && mediaFor(request.widths), scheme.media, !type && its].filter(Boolean).join(" and ");
     return media ? `@media ${media} { ${rule} }` : rule;
   };
   // For a pseudo-element, never nested in the project's rule: `.q::before { &:where(…) }` would put
@@ -283,15 +531,18 @@ function place(spot: Spot, asked: AnchorRequest, after?: CSSRule): { rule: CSSRu
     const container = containerOf(after);
     if (!container) return null;
     const nested = !pseudo && (after as RuleLike).selectorText?.startsWith("&");
-    const text = nested ? `&:where(${where}) { ${request.text} }` : spot.kind === "after" ? own(spot.selector) : beside(spot);
+    const text = nested ? `&:where(${where}) { ${request.text} }` : spot.kind === "beside" ? beside(spot) : own(spot.selector);
     return insert(container, text, indexIn(container, after) + 1);
   }
-  if (spot.kind === "after") {
-    const container = containerOf(spot.unit);
-    return container ? insert(container, own(spot.selector), indexIn(container, spot.unit) + 1) : null;
+  if (spot.kind === "after" || spot.kind === "before") {
+    // After a rule of the project's whose condition is forced: after its copy too (dom/forced.ts), as after the rule.
+    const unit = (spot.kind === "after" && request.forced && forcedCopyAfter(spot.unit, request.element)) || spot.unit;
+    const container = containerOf(unit);
+    return container ? insert(container, own(spot.selector), indexIn(container, unit) + (spot.kind === "after" ? 1 : 0)) : null;
   }
   // Beside: nested in the rule the declarations belong to, right after them (the copy's, when the element skips the rule).
-  const owner = (copyFor(spot.declared.rule, request.element) ?? spot.declared.rule).parentRule as RuleLike | null;
+  const by = besideOf(spot.declared.rule, request);
+  const owner = by.parentRule as RuleLike | null;
   if (!owner) return null;
   const nested = `&:where(${where}) { ${request.text} }`;
   // The rule's own declarations: first among its nested rules. A block of declarations after some (CSSNestedDeclarations): right after it.
@@ -301,9 +552,15 @@ function place(spot: Spot, asked: AnchorRequest, after?: CSSRule): { rule: CSSRu
     if (placed) return placed;
   }
   // No nesting: right after the rule's piece of the stylesheet, its selector and media spelled out.
-  const unit = unitOf(spot.declared.rule);
+  const unit = unitOf(by);
   const container = unit && containerOf(unit);
   return unit && container ? insert(container, beside(spot), indexIn(container, unit) + 1) : null;
+}
+
+/** A media condition to join others with ` and `: a media type (`print`) as it is, a feature in parentheses. */
+function wrapMedia(media: string): string {
+  const m = media.trim();
+  return /^[a-z]+$/i.test(m) || m.startsWith("(") || /^not\s/i.test(m) ? m : `(${m})`;
 }
 
 /**

@@ -11,7 +11,7 @@ import { baseValue, conditionValue, rangeValue, splitTopLevel } from "./declared
  * the project's rule stops applying to this element, and a copy of it for
  * this element only, without the cleared properties, takes its place:
  *
- *     .btn:hover:not([data-pilot-skip~="r2"]) { background: …; color: …; }
+ *     .btn:hover:where(:not([data-pilot-skip~="r2"])) { background: …; color: …; }
  *     :is(.btn:hover):where([data-pilot-edit="5"]) { color: …; }
  *
  * The skip clause goes on each selector of the rule's list (same
@@ -61,11 +61,19 @@ const tokenOf = (rule: CSSStyleRule) => {
   if (!token) tokens.set(rule, (token = `r${nextToken++}`));
   return token;
 };
-const skipClause = (token: string) => `:not([${SKIP_ATTRIBUTE}~="${token}"])`;
+/**
+ * In `:where()`: the rule keeps its specificity for every other element it matches. A bare `:not([…])` weighed one
+ * attribute more, so clearing `text-red-500` on one element made `.text-red-500` beat another's `md:` color class
+ * (found by the differential test, 2026-11-29).
+ */
+const skipClause = (token: string) => `:where(:not([${SKIP_ATTRIBUTE}~="${token}"]))`;
+
+/** Pilot's skip clauses, as written (in `:where()`) and as before. */
+export const SKIP_CLAUSES = /:where\(:not\(\[data-pilot-skip~="[^"]*"\]\)\)|:not\(\[data-pilot-skip~="[^"]*"\]\)/g;
 
 /** A selector without Pilot's skip clauses: the project's as written. */
 export function withoutSkips(selector: string): string {
-  return selector.includes(SKIP_ATTRIBUTE) ? selector.replace(/:not\(\[data-pilot-skip~="[^"]*"\]\)/g, "") : selector;
+  return selector.includes(SKIP_ATTRIBUTE) ? selector.replace(SKIP_CLAUSES, "") : selector;
 }
 
 /**
@@ -124,6 +132,13 @@ export function copyFor(declarations: CSSStyleDeclaration, element: Element): CS
     return counterpart(rule, exclusion.copy, declarations);
   }
   return null;
+}
+
+/** The properties `element` skips in the project's rule holding `declarations` (its cleared fields there), for a copy of the rule to leave out too (dom/forced.ts). */
+export function skippedProperties(declarations: CSSStyleDeclaration, element: Element): string[] {
+  const rule = styleRuleOf(declarations);
+  if (!rule) return [];
+  return [...exclusions.values()].filter((e) => e.rule === rule && e.element === element).flatMap((e) => e.properties);
 }
 
 /** The project's declaration for exactly the request's pills: the rule holding it, when Pilot can skip it. */

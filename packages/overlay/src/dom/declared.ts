@@ -802,7 +802,7 @@ function walkRule(walk: Walk, rule: CSSRule, layer: string, parents: string[] | 
 }
 
 /** The clause Pilot adds to a project's rule an element skips (dom/excluded.ts), left out when reading it. */
-const SKIP_CLAUSE = /:not\(\[data-pilot-skip~="[^"]*"\]\)/g;
+const SKIP_CLAUSE = /:where\(:not\(\[data-pilot-skip~="[^"]*"\]\)\)|:not\(\[data-pilot-skip~="[^"]*"\]\)/g;
 
 /** Register a layer under `parent`, in order of first appearance; returns its full name. */
 function declareLayer(walk: Walk, parent: string, name: string): string {

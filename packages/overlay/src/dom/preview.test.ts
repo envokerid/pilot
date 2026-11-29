@@ -7,7 +7,7 @@ const sheet = () => document.querySelector(`style[${PREVIEW_ATTRIBUTE}]`) as HTM
 describe("stylesheetPreview", () => {
   afterEach(() => stylesheetPreview.render([]));
 
-  it("writes one !important rule per change, in a layer, first in the head; never the element's style", () => {
+  it("an element nothing of the page's matches: one rule per change, in a layer, first in the head, normal (nothing competes); never the element's style", () => {
     document.head.append(document.createElement("style")); // the page's own
     const el = document.createElement("div");
     document.body.append(el);
@@ -20,15 +20,15 @@ describe("stylesheetPreview", () => {
     expect(document.head.firstElementChild).toBe(sheet());
     expect(sheet()?.textContent).toBe(
       `@layer pilot-preview {\n` +
-        `  [${EDIT_ATTRIBUTE}="${id}"] { padding-top: 10px !important; }\n` +
-        `  @media (min-width: 1200px) { [${EDIT_ATTRIBUTE}="${id}"] { padding-top: 40px !important; } }\n` +
+        `  [${EDIT_ATTRIBUTE}="${id}"] { padding-top: 10px; }\n` +
+        `  @media (min-width: 1200px) { [${EDIT_ATTRIBUTE}="${id}"] { padding-top: 40px; } }\n` +
         `}\n`,
     );
     expect(el.style.cssText).toBe("");
     el.remove();
   });
 
-  it("a condition: in the layer, its selector around the element (states after it), its media with the widths", () => {
+  it("a condition, on an element nothing of the page's matches: in the layer, its selector around the element (states after it), its media with the widths", () => {
     const el = document.createElement("div");
     document.body.append(el);
     stylesheetPreview.render([
@@ -38,15 +38,15 @@ describe("stylesheetPreview", () => {
     ]);
     const id = el.getAttribute(EDIT_ATTRIBUTE);
     const text = sheet()?.textContent ?? "";
-    expect(text).toContain(`.card:focus-within [${EDIT_ATTRIBUTE}="${id}"]:hover { color: red !important; }`);
-    expect(text).toContain(`@media print and (min-width: 768px) { [${EDIT_ATTRIBUTE}="${id}"] { color: blue !important; } }`);
-    expect(text).toContain(`@media (prefers-reduced-motion: reduce) { [${EDIT_ATTRIBUTE}="${id}"][data-open] { opacity: 0.5 !important; } }`);
+    expect(text).toContain(`.card:focus-within [${EDIT_ATTRIBUTE}="${id}"]:hover { color: red; }`);
+    expect(text).toContain(`@media print and (min-width: 768px) { [${EDIT_ATTRIBUTE}="${id}"] { color: blue; } }`);
+    expect(text).toContain(`@media (prefers-reduced-motion: reduce) { [${EDIT_ATTRIBUTE}="${id}"][data-open] { opacity: 0.5; } }`);
     // A container query: around the rule, inside its media.
     stylesheetPreview.render([{ element: el, property: "gap", value: "8px", condition: { container: "(width < 400px)" } }]);
-    expect(sheet()?.textContent).toContain(`@container (width < 400px) { [${EDIT_ATTRIBUTE}="${id}"] { gap: 8px !important; } }`);
-    // A forced one (no CSS left): still in the layer, on the element, over the project's rules.
-    stylesheetPreview.render([{ element: el, property: "color", value: "red", condition: {} }]);
-    expect(sheet()?.textContent).toContain(`[${EDIT_ATTRIBUTE}="${id}"] { color: red !important; }`);
+    expect(sheet()?.textContent).toContain(`@container (width < 400px) { [${EDIT_ATTRIBUTE}="${id}"] { gap: 8px; } }`);
+    // Forced: it holds, so no condition around it.
+    stylesheetPreview.render([{ element: el, property: "color", value: "red", condition: { selector: ".card:hover &" }, forced: true }]);
+    expect(sheet()?.textContent).toContain(`  [${EDIT_ATTRIBUTE}="${id}"] { color: red; }`);
     el.remove();
   });
 
@@ -55,7 +55,7 @@ describe("stylesheetPreview", () => {
     document.body.append(el);
     stylesheetPreview.render([{ element: el, property: "padding-top", value: "10px" }]);
     stylesheetPreview.render([{ element: el, property: "padding-top", value: "12px" }]);
-    expect(previewCss()).toContain("padding-top: 12px !important;");
+    expect(previewCss()).toContain("padding-top: 12px;");
     stylesheetPreview.render([{ element: el, property: "color", value: "blue" }]);
     expect(previewCss()).not.toContain("padding-top");
     el.remove();
@@ -80,7 +80,7 @@ describe("stylesheetPreview", () => {
     expect(updateValues(style, before, [`[${EDIT_ATTRIBUTE}="2"] { padding-top: 12px !important; }`, before[1] as string])).toBe(false);
   });
 
-  it("a longhand after its shorthand stays after it in the layer, even where the page declares it", () => {
+  it("a longhand after its shorthand stays after it: in the layer, `!important`, over the shorthand in the page's CSS", () => {
     const page = document.createElement("style");
     // Any shorthand (transition's rows after its panels; padding here, which the test DOM expands).
     page.textContent = ".card { padding-top: 5px; }";
@@ -92,9 +92,10 @@ describe("stylesheetPreview", () => {
       { element: el, property: "padding", value: "10px" },
       { element: el, property: "padding-top", value: "20px" },
     ]);
-    const css = previewCss();
-    expect(css.indexOf("padding: 10px")).toBeGreaterThan(-1);
-    expect(css.indexOf("padding-top: 20px")).toBeGreaterThan(css.indexOf("padding: 10px"));
+    // The shorthand in the page's CSS, by `.card` (normal); the longhand in the layer, `!important`, so it wins over it.
+    expect(previewCss()).not.toContain("padding: 10px");
+    expect(Array.from(page.sheet?.cssRules ?? []).map((r) => r.cssText).join(" ")).toContain("padding: 10px");
+    expect(previewCss()).toContain("padding-top: 20px !important;");
     el.remove();
     page.remove();
   });

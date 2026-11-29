@@ -1,7 +1,7 @@
 import type { ElementState, ElementTarget, StyleSource, WidthRange } from "@pilot/protocol";
 import { sortStates } from "@pilot/protocol";
 import { longhandsOf } from "../css/longhands.ts";
-import { type Preview, stylesheetPreview } from "../dom/preview.ts";
+import { type ForcedCondition, type Preview, stylesheetPreview } from "../dom/preview.ts";
 import { type TextPreview, domTextPreview, textRunOf } from "../dom/text.ts";
 import { type Condition, conditionKey, hasCss, sameCondition, wordsKey } from "./condition.ts";
 import { sameStates } from "./states.ts";
@@ -339,7 +339,7 @@ export class EditHistory {
     try {
       return measure();
     } finally {
-      this.preview.render(this.previewRules());
+      this.preview.render(this.previewRules(), this.forcedConditions());
     }
   }
 
@@ -489,7 +489,7 @@ export class EditHistory {
   }
 
   private render(): void {
-    this.preview.render(this.previewRules());
+    this.preview.render(this.previewRules(), this.forcedConditions());
     this.text.render(
       this.rules()
         .filter((r) => textRunOf(r.property) !== null && r.value !== "")
@@ -500,9 +500,8 @@ export class EditHistory {
 
   /**
    * The stylesheet's rules: the CSS changes (text changes are shown by the text preview). A forced condition's
-   * changes lose its CSS but stay its changes (an empty condition): in Pilot's layer, over the project's rules as
-   * the condition's would be, as if it held. Not the element's own value: the project's `dark:` or `hover:` rules
-   * would win over that, and nothing would show (found on a dark page, 2026-11-27).
+   * changes are marked so: the preview shows them as if it held, beside the project's rules for it made to hold
+   * (dom/forced.ts), where the agent's will be.
    */
   private previewRules() {
     const forced = (r: Entry) => !!r.condition && this.forcedKeys.has(conditionKey(r.condition));
@@ -511,14 +510,36 @@ export class EditHistory {
         .filter((r) => textRunOf(r.property) === null)
         // Words only (no CSS to show it by): shown only when forced.
         .filter((r) => !r.condition || hasCss(r.condition) || forced(r))
-        // Forced: an empty condition, so the preview keeps it in Pilot's layer (no CSS of its own).
-        .map((r) => (forced(r) ? { ...r, condition: {} } : r))
+        .map((r) => (forced(r) ? { ...r, forced: true } : r))
         .map((r) => (r.value === "" ? { ...r, value: "revert-layer" } : r))
     );
   }
 
-  /** The conditions forced on, by key: the preview's only, never saved or sent (see force). */
-  private forcedKeys = new Set<string>();
+  /**
+   * The conditions forced on, with CSS, for each element they were forced on (the selection then) and each element
+   * with changes under them: the project's rules for them hold there (dom/forced.ts).
+   */
+  private forcedConditions(): ForcedCondition[] {
+    const out: ForcedCondition[] = [];
+    const seen = new Map<Element, Set<string>>();
+    const add = (element: Element, condition: Condition) => {
+      if (!hasCss(condition)) return;
+      const keys = seen.get(element) ?? new Set<string>();
+      if (keys.has(conditionKey(condition))) return;
+      keys.add(conditionKey(condition));
+      seen.set(element, keys);
+      out.push({ element, condition: { selector: condition.selector, media: condition.media, container: condition.container } });
+    };
+    const rules = this.forcedKeys.size ? this.rules() : [];
+    for (const [key, forced] of this.forcedKeys) {
+      for (const element of forced.elements) if (element.isConnected) add(element, forced.condition);
+      for (const r of rules) if (r.condition && conditionKey(r.condition) === key) add(r.element, r.condition);
+    }
+    return out;
+  }
+
+  /** The conditions forced on, by key, with the elements they were forced on: the preview's only, never saved or sent (see force). */
+  private forcedKeys = new Map<string, { condition: Condition; elements: Set<Element> }>();
 
   /** Conditions the agent named, by their words' key (see nameCondition): what a pill still on the words becomes. */
   private named = new Map<string, Condition>();
@@ -538,7 +559,8 @@ export class EditHistory {
         if (entry.job !== jobId || !c || wordsKey(c.words) !== key || (element && entry.element !== element)) continue;
         const before = conditionKey(c);
         entry.condition = hasCss(c) ? { ...c, ...(named.label ? { label: named.label } : {}) } : { words: c.words, ...named };
-        if (this.forcedKeys.delete(before)) this.forcedKeys.add(conditionKey(entry.condition));
+        const forced = this.forcedKeys.get(before);
+        if (forced && this.forcedKeys.delete(before)) this.forcedKeys.set(conditionKey(entry.condition), { ...forced, condition: entry.condition });
         renamed = entry.condition;
       }
     }
@@ -553,16 +575,23 @@ export class EditHistory {
   }
 
   /**
-   * Force a condition on (the pill's "force state", as the browser's developer tools force a state): its changes
-   * show as if it held, whatever the page does. Off, Pilot doesn't interfere. The preview only: nothing is
+   * Force a condition on (the pill's "force state", as the browser's developer tools force a state), for `elements`
+   * (the selection) and wherever it has changes: the project's rules for it, and the changes under it, show as if it
+   * held, whatever the page does (dom/forced.ts). Off, Pilot doesn't interfere. The preview only: nothing is
    * recorded, saved or sent, and the page isn't touched.
    */
-  force(condition: Condition, on: boolean): void {
+  force(condition: Condition, on: boolean, elements: readonly Element[] = []): void {
     const key = conditionKey(condition);
-    if (this.forcedKeys.has(key) === on) return;
-    if (on) this.forcedKeys.add(key);
-    else this.forcedKeys.delete(key);
-    this.preview.render(this.previewRules());
+    const there = this.forcedKeys.get(key);
+    if (!on) {
+      if (!there) return;
+      this.forcedKeys.delete(key);
+    } else {
+      // On for these elements too (another selection with the pill still forced).
+      if (there && elements.every((e) => there.elements.has(e))) return;
+      this.forcedKeys.set(key, { condition, elements: new Set([...(there?.elements ?? []), ...elements]) });
+    }
+    this.preview.render(this.previewRules(), this.forcedConditions());
   }
 
   /** Whether a condition is forced on (see force). */

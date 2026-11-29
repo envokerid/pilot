@@ -548,6 +548,7 @@ export function PropertyDialog({
           viewportWidth={viewportWidth}
           autoFocus={autoFocus}
           element={element}
+          others={others}
           condition={pillCondition}
           onConditionChange={onConditionChange}
           history={history}

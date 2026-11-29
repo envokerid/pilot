@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from "vitest";
-import { conditionOfSelector, isDynamic, needsInteraction, relaxSelector, variantName } from "./conditionSelectors.ts";
+import { conditionOfSelector, isDynamic, needsInteraction, relaxSelector, staticSubject, variantName } from "./conditionSelectors.ts";
 
 describe("relaxSelector: what a selector matches whatever's done on the page", () => {
   it("states, state attributes and :has() go, a compound left empty is *", () => {
@@ -51,5 +51,14 @@ describe("needsInteraction: rules that hold only while something else is pointed
     expect(needsInteraction(".toggle[data-checked] > .dot")).toBe(false);
     expect(needsInteraction(".peer:checked ~ .x")).toBe(false);
     expect(needsInteraction(".title")).toBe(false);
+  });
+});
+
+describe("staticSubject: the element's own selector in a rule under a condition", () => {
+  it("its class, whatever the condition and however Tailwind compiles it", () => {
+    expect(staticSubject(":is(:where(.group)[data-open=\"true\"] .md\\:group-data-x)")).toBe(".md\\:group-data-x");
+    expect(staticSubject(".title:is(:where(.group):hover *)")).toBe(".title");
+    expect(staticSubject(".card:hover .title[data-state=\"open\"]")).toBe(".title");
+    expect(staticSubject(".card:hover *")).toBe("*");
   });
 });

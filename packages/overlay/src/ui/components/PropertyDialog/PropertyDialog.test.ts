@@ -163,7 +163,7 @@ describe("PropertyDialog", () => {
     mount();
     type("opacity");
     act(() => (container.querySelector(".stub") as HTMLButtonElement).click());
-    expect(previewText()).toContain("opacity: 0.5 !important");
+    expect(previewText()).toContain("opacity: 0.5");
     expect(element.hasAttribute(EDIT_ATTRIBUTE)).toBe(true);
     expect(element.style.cssText).toBe("");
   });
@@ -577,8 +577,8 @@ describe("width chip", () => {
     expect(history.changes().map((c) => [c.property, c.value, c.states])).toEqual([["opacity", "0.5", ["hover", "active"]]]);
     // Its rule is for those states, and only them: the element isn't shown in them while the pills are set.
     const sheet = document.querySelector(`style[${PREVIEW_ATTRIBUTE}]`)?.textContent ?? "";
-    expect(sheet).toContain(":hover:active { opacity: 0.5 !important; }");
-    expect(sheet).not.toMatch(/\[data-pilot-edit="\d+"\] \{ opacity: 0\.5 !important; \}/);
+    expect(sheet).toContain(":hover:active { opacity: 0.5; }");
+    expect(sheet).not.toMatch(/\[data-pilot-edit="\d+"\] \{ opacity: 0\.5; \}/);
     history.clear();
   });
 

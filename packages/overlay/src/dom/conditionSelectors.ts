@@ -186,6 +186,19 @@ export function conditionOfSelector(selector: string): string | null {
   return `${around}&${own.join("")}`;
 }
 
+/**
+ * What in a selector's subject the element always matches: its classes, tag, id and other attributes, without
+ * what's dynamic or around it (`:is(:where(.group):hover .title)` and `.title:is(:where(.group):hover *)` → `.title`).
+ * The element's own selector, with its weight, when its only rules are under a condition. "*" when none.
+ */
+export function staticSubject(selector: string): string {
+  const parts = tokens(unwrap(selector.trim()));
+  let last = parts.length;
+  while (last > 0 && !isCombinator(parts[last - 1] as string)) last--;
+  const own = parts.slice(last).filter((t) => !t.startsWith("::") && relaxPiece(t) === t);
+  return own.join("") || "*";
+}
+
 /** A selector that's all one `:is(…)` holding one complex selector (Tailwind v4's `:is(:where(.group):hover .x)`): that selector. */
 function unwrap(selector: string): string {
   const m = /^:(?:is|where)\((.*)\)$/s.exec(selector);

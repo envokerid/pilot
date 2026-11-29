@@ -70,9 +70,18 @@ describe("renderAnchored", () => {
     expect(pilotRules().join("\n")).not.toContain("padding: 20px !important");
   });
 
-  it("nothing to sit beside (a property the element declares nowhere): left to the caller's layer", () => {
-    const left = renderAnchored([{ element, property: "color", text: "color: red;", id: 7 }], false);
-    expect(left.map((r) => r.property)).toEqual(["color"]);
+  it("a property the element declares nowhere: a rule of its own right after the element's rule, normal (the breakpoint and the state after it still win)", () => {
+    expect(renderAnchored([{ element, property: "color", text: "color: red;", id: 7 }], false)).toEqual([]);
+    const top = Array.from(style.sheet?.cssRules ?? []).map((r) => r.cssText);
+    expect(top[0]).toContain(".box { padding: 40px; }");
+    expect(top[1]).toContain('data-pilot-edit="7"');
+    expect(top[1]).toContain("color: red;");
+    expect(top[1]).not.toContain("important");
+    // An element with no rule of its own: nothing of the page's to go by (the caller's layer).
+    const bare = document.createElement("p");
+    document.body.append(bare);
+    expect(renderAnchored([{ element: bare, property: "color", text: "color: red;", id: 8 }], false)).toHaveLength(1);
+    bare.remove();
   });
 
   it("a stylesheet replaced (hot reload) loses the rule: the check puts it back beside the new one", () => {
@@ -159,5 +168,30 @@ describe("rangeValue (what a field shows with the width chip)", () => {
     expect(rangeValue(element, "padding-top", { min: 1200 })?.value).toBe("72px");
     expect(rangeValue(element, "padding-top", { max: 767 })?.value).toBe("24px");
     expect(rangeValue(element, "padding-top", { min: 900 })).toBeNull();
+  });
+});
+
+describe("rules of Pilot's own, where the agent's would go (found by the differential test in a browser, 2026-11-29)", () => {
+  it("a reset's declaration isn't placed by or written with: the element's own class, after its rule", () => {
+    style.textContent = ["*, ::before, ::after { padding: 0; }", ".box { color: red; }", "@media (min-width: 1px) { .box { color: blue; } }"].join("\n");
+    expect(renderAnchored([{ element, property: "padding-top", text: "padding-top: 13px;", id: 7, widths: { min: 1024 } }], false)).toEqual([]);
+    const placed = pilotRules().join("\n");
+    expect(placed).toContain(":is(.box)");
+    expect(placed).not.toContain(":is(*)");
+  });
+
+  it("several placed before one rule and after it keep apart: one meant before stays before", () => {
+    style.textContent = [".box { color: red; }", "@media (min-width: 1px) { .md-x { color: blue; } }"].join("\n");
+    const other = document.createElement("div");
+    other.className = "md-x";
+    document.body.append(other);
+    // The other element: only a breakpoint rule, so its rule of its own goes before it.
+    renderAnchored([{ element, property: "padding-top", text: "padding-top: 1px;", id: 7 }, { element: other, property: "padding-top", text: "padding-top: 2px;", id: 8 }], false);
+    const top = Array.from(style.sheet?.cssRules ?? []).map((r) => r.cssText);
+    const mediaAt = top.findIndex((t) => t.startsWith("@media"));
+    const otherAt = top.findIndex((t) => t.includes('data-pilot-edit="8"'));
+    expect(otherAt).toBeGreaterThan(-1);
+    expect(otherAt).toBeLessThan(mediaAt);
+    other.remove();
   });
 });

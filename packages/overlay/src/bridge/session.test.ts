@@ -39,6 +39,17 @@ vi.mock("../checks/widths.ts", async (actual) => {
   };
 });
 
+// Pilot's stress test and audit lay the page out in a frame: stubbed, each call taking the next result.
+const tests = vi.hoisted(() => ({
+  stress: [] as Array<{ lines: string[]; count: number; tested: string }>,
+  audits: [] as Array<{ problems: Array<{ key: string; text: string }>; tested: string; boxes: Record<string, Record<string, [number, number, number, number]>>; labels: Record<string, string> }>,
+}));
+vi.mock("../checks/stress.ts", () => ({ stressTest: async () => tests.stress.shift() ?? null }));
+vi.mock("../checks/a11y.ts", async (actual) => {
+  const real = await actual<typeof import("../checks/a11y.ts")>();
+  return { ...real, auditAccessibility: async () => tests.audits.shift() ?? null };
+});
+
 /** A stand-in for the browser's EventSource: the test plays the hub. */
 class FakeEventSource {
   static last: FakeEventSource | null = null;
@@ -265,6 +276,63 @@ describe("PilotSession", () => {
     expect(s.jobs[0]?.baseline).toEqual({ width: 1024, elements: [] });
   });
 
+  it("pilot-break-and-fix: held while Pilot stress-tests, its findings in the prompt; tested again when done, Pilot's line in the reply", async () => {
+    vi.useFakeTimers();
+    tests.stress = [
+      { lines: ["With long text, at 375px: `h3` sticks out of the viewport 40px on the right."], count: 1, tested: "long text; at 375px" },
+      { lines: [], count: 0, tested: "long text; at 375px" },
+    ];
+    widths.checks = [{ problems: 0 }];
+    const s = session();
+    hub().emit({ type: "agents", agents: [agent], waiting: 1 });
+    const before = posts.length;
+    const { thread } = s.comment(el, "Names can be long", [], "break-and-fix");
+    // Held: nothing posted while Pilot tests.
+    expect(posts.length).toBe(before);
+    expect(s.jobs.at(-1)?.precheck).toBe(true);
+    await vi.advanceTimersByTimeAsync(0);
+    const posted = posts.at(-1)?.body as { id: string; changeSet: { request: { kind: string; found: string[]; tested: string } } };
+    expect(posted.changeSet.request.kind).toBe("break-and-fix");
+    expect(posted.changeSet.request.found).toEqual(["With long text, at 375px: `h3` sticks out of the viewport 40px on the right."]);
+    expect(posted.changeSet.request.tested).toBe("long text; at 375px");
+    expect(s.jobs.at(-1)?.precheck).toBeUndefined();
+    // Done: tested again, nothing left: accepted, with Pilot's line after the agent's.
+    hub().emit({ type: "job", job: job({ id: posted.id, status: "done", agent, notes: "Truncated the title." }) });
+    await vi.advanceTimersByTimeAsync(3000);
+    const reply = s.threadFor(el)?.messages.at(-1)?.text ?? "";
+    expect(reply).toContain("Truncated the title.");
+    expect(reply).toContain("1 problem before, 0 now");
+    expect(s.jobs.find((j) => j.id === posted.id)?.checked).toBe(true);
+    s.resolve(thread.id);
+  });
+
+  it("pilot-make-accessible: the audit's findings in the prompt; done, an element that moved goes back once", async () => {
+    vi.useFakeTimers();
+    const boxes = { "1024": { ".": [0, 0, 200, 40] as [number, number, number, number], "p:0": [0, 0, 200, 20] as [number, number, number, number] } };
+    tests.audits = [
+      { problems: [{ key: "contrast::p:0", text: "`p` has a contrast of 2.1:1; it needs 4.5:1." }], tested: "text contrast", boxes, labels: {} },
+      { problems: [], tested: "text contrast", boxes: { "1024": { ".": [0, 0, 200, 40], "p:0": [0, 0, 200, 28] } }, labels: { "p:0": "`p.lead`" } },
+      { problems: [], tested: "text contrast", boxes, labels: {} },
+    ];
+    const s = session();
+    hub().emit({ type: "agents", agents: [agent], waiting: 1 });
+    const { thread } = s.comment(el, "", [], "accessible");
+    await vi.advanceTimersByTimeAsync(0);
+    const posted = posts.at(-1)?.body as { id: string; changeSet: { request: { kind: string; found: string[] } } };
+    expect(posted.changeSet.request.found).toEqual(["`p` has a contrast of 2.1:1; it needs 4.5:1."]);
+    // Done, but `p` grew: back to the agent once, with what moved.
+    hub().emit({ type: "job", job: job({ id: posted.id, status: "done", agent, notes: "Darkened the text." }) });
+    await vi.advanceTimersByTimeAsync(3000);
+    const retried = posts.filter((p) => p.url.includes(posted.id)).at(-1)?.body as { issues?: string[] } | undefined;
+    expect(s.jobs.find((j) => j.id === posted.id)?.issues).toEqual(["The layout changed: At 1024px, `p.lead` changed size: 200×20 → 200×28."]);
+    expect(retried).toBeDefined();
+    // Done again, the layout back: accepted, with Pilot's line.
+    hub().emit({ type: "job", job: job({ id: posted.id, status: "done", agent, attempt: 2, notes: "Kept the line height." }) });
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(s.threadFor(el)?.messages.at(-1)?.text).toContain("1 accessibility issue before, 0 now. The layout is unchanged at 1024px.");
+    s.resolve(thread.id);
+  });
+
   it("Make responsive again on an element whose task isn't finished: nothing new is sent", async () => {
     vi.useFakeTimers();
     widths.checks = [{ problems: 0 }];
@@ -389,7 +457,41 @@ describe("PilotSession", () => {
     s.resolve(thread.id);
   });
 
-  it("without the chip (or with an action), a comment leaves the edits for Send", () => {
+  it("with an action or a skill, the edits go first as a job of their own, then it, queued after them", async () => {
+    vi.useFakeTimers();
+    for (const [action, skill] of [["responsive", undefined], [undefined, "better-ui"]] as const) {
+      const s = session();
+      hub().emit({ type: "agents", agents: [agent], waiting: 1 });
+      history.apply(el, "padding-top", "20px");
+      const before = posts.length;
+      const { thread } = s.comment(el, "On mobile too", [], action, [], [], true, undefined, skill);
+      // The edits went, as Send's job: no request, the edit in it.
+      const first = posts.at(-1)?.body as { id: string; changeSet: { request?: unknown; edits: Array<{ changes: Array<{ property: string }> }> } };
+      expect(posts.length).toBe(before + 1);
+      expect(first.changeSet.request).toBeUndefined();
+      expect(first.changeSet.edits.flatMap((e) => e.changes.map((c) => c.property))).toEqual(["padding-top"]);
+      // The comment waits for it, saying what went first.
+      const message = s.threadFor(el)?.messages.at(-1);
+      expect([message?.waiting, message?.edits]).toEqual([true, { styles: 1, texts: 0 }]);
+      // The edits land: the action or skill goes, on its own, without them.
+      sheet.textContent = ".card { padding-top: 20px; }";
+      hub().emit({ type: "job", job: job({ id: first.id, status: "done", agent }) });
+      await vi.advanceTimersByTimeAsync(3000);
+      const second = posts.at(-1)?.body as { id: string; changeSet: { request: { kind: string }; edits: unknown[] } };
+      expect(second.id).not.toBe(first.id);
+      expect(second.changeSet.request.kind).toBe(action ?? "comment");
+      expect(second.changeSet.edits).toEqual([]);
+      expect(s.threadFor(el)?.messages.at(-1)?.waiting).toBeUndefined();
+      // Its job done (and checked), for the next round.
+      hub().emit({ type: "job", job: job({ id: second.id, status: "done", agent, notes: "Done." }) });
+      await vi.advanceTimersByTimeAsync(10000);
+      s.resolve(thread.id);
+      sheet.textContent = ".card { padding-top: 10px; }";
+      history.clear();
+    }
+  });
+
+  it("without the chip, a comment leaves the edits for Send", () => {
     const s = session();
     hub().emit({ type: "agents", agents: [agent], waiting: 1 });
     history.apply(el, "padding-top", "20px");

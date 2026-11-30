@@ -291,10 +291,12 @@ export interface ResponsiveRequest {
 }
 
 /**
- * Break and fix: the agent stress-tests one element with odd but realistic
- * content (very long text, long words, missing or many items), fixes what
- * breaks without changing its usual look, and puts the real content back.
- * The same shape as Make responsive, and the same width check after.
+ * Break and fix: the agent makes one element hold up with odd but realistic
+ * content (very long text, long words, many items, images that fail or come
+ * in odd shapes) without changing its usual look. Pilot stress-tests it
+ * itself first, in its copy of the page (`found`: what breaks, at which
+ * width, with which content), and again when the agent is done, with the
+ * width check of its usual content.
  */
 export interface BreakFixRequest {
   kind: "break-and-fix";
@@ -307,13 +309,41 @@ export interface BreakFixRequest {
   attachments?: CommentAttachment[];
   /** What the designer mentioned with `@` in its note, as on a comment (see CommentReference). */
   references?: CommentReference[];
+  /** What Pilot's stress test found before the job, as lines (`With long text, at 375px: …`); empty: nothing broke. */
+  found?: string[];
+  /** What Pilot's stress test tried (`long text, long words, many items…, at 375, 768, 1440px`): for the agent. */
+  tested?: string;
 }
 
-/** A task about one element (not edits, not a comment): Pilot checks it at every width when it's done. */
-export type TaskRequest = ResponsiveRequest | BreakFixRequest;
+/**
+ * Make accessible: the agent fixes what Pilot's accessibility audit of one
+ * element finds (`found`: contrast, names, focus, tap targets, motion),
+ * reviews its code for what can't be measured, and changes nothing of its
+ * layout. Pilot audits it again when the agent is done, and checks every
+ * element's box at every width against before.
+ */
+export interface AccessibleRequest {
+  kind: "accessible";
+  target: ElementTarget;
+  /** The other elements selected with `target` (see requestTargets). */
+  others?: ElementTarget[];
+  /** The page's breakpoints, as for ResponsiveRequest. */
+  breakpoints: number[];
+  /** Files the designer attached when asking, as on a comment. */
+  attachments?: CommentAttachment[];
+  /** What the designer mentioned with `@` in its note, as on a comment (see CommentReference). */
+  references?: CommentReference[];
+  /** What Pilot's audit found before the job, as lines; empty: nothing it measures. */
+  found?: string[];
+  /** What Pilot's audit checked (`contrast in light and dark, names, focus, tap targets, motion`): for the agent. */
+  tested?: string;
+}
+
+/** A task about one element (not edits, not a comment): Pilot checks it when it's done. */
+export type TaskRequest = ResponsiveRequest | BreakFixRequest | AccessibleRequest;
 
 /** The task kinds, for code that treats them alike. */
-export const TASK_KINDS: readonly TaskRequest["kind"][] = ["responsive", "break-and-fix"];
+export const TASK_KINDS: readonly TaskRequest["kind"][] = ["responsive", "break-and-fix", "accessible"];
 
 /**
  * An action asked from the comment box (`/responsive`, `/break`, `/props`):

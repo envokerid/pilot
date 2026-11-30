@@ -1,6 +1,7 @@
 import type { WidthCheck } from "./bridge.ts";
 import { attachmentKind, mentionText, requestTargets } from "./types.ts";
 import type {
+  AccessibleRequest,
   BreakFixRequest,
   ChangeSet,
   CommentAction,
@@ -40,6 +41,7 @@ export interface PromptOptions {
 export function formatPrompt(changeSet: ChangeSet, options: PromptOptions = {}): string {
   if (changeSet.request?.kind === "responsive") return formatResponsive(changeSet, changeSet.request);
   if (changeSet.request?.kind === "break-and-fix") return formatBreakFix(changeSet, changeSet.request);
+  if (changeSet.request?.kind === "accessible") return formatAccessible(changeSet, changeSet.request);
   if (changeSet.request?.kind === "comment") return formatComment(changeSet, changeSet.request);
   if (changeSet.request?.kind === "props") return formatProps(changeSet, changeSet.request);
   const { page, edits, note } = changeSet;
@@ -185,6 +187,7 @@ const PROJECT_CODE = `**Write production code in the project's own styling syste
 const ACTION_ASKED: Record<CommentAction, string> = {
   responsive: "asked you to make it responsive",
   "break-and-fix": "asked you to break and fix it",
+  accessible: "asked you to make it accessible",
   props: "asked for the component's props",
 };
 
@@ -262,11 +265,13 @@ function formatBreakFix(changeSet: ChangeSet, request: BreakFixRequest): string 
     "",
     ...elementsSection(request),
     "",
+    ...stressSection(request),
+    "",
     "## How to do it",
     "",
     "1. **Find the element's component and where its content comes from**: props, data, a CMS or an API, translations. List what can vary: each text, how many repeated items there are, optional parts (an image, a subtitle, a badge), numbers, names, URLs.",
-    "2. **Think of the odd but realistic content each can get**: text far longer than the placeholder (a 120-character title, a long person or product name) and much shorter or empty; long words with no spaces (URLs, emails, IDs, compound words); optional parts missing (no image, no subtitle, an empty list) and many repeated items instead of a few; big numbers and prices; the longer strings of other languages; images (and background images) in odd shapes, very wide, very tall, tiny or low-resolution, and images that fail to load.",
-    "3. **Find where it breaks**: for each kind of odd content, read the layout code and work out what it would do: content sticking out of the viewport, spilling out of its parent, clipped, or overlapping; items that shrink when they shouldn't (an icon or avatar squeezed by flex), buttons that stretch, rows that misalign, text wrapping under an icon, images stretched or squashed. If trying it helps, put the content in temporarily and take it out again; no browser or screenshots.",
+    "2. **Start from what Pilot found**, then think of the odd but realistic content Pilot can't put in for you: text far longer than the placeholder (a 120-character title, a long person or product name) and much shorter or empty; long words with no spaces (URLs, emails, IDs, compound words); optional parts missing (no image, no subtitle, an empty list) and many repeated items instead of a few; big numbers and prices; the longer strings of other languages; images (and background images) in odd shapes, very wide, very tall, tiny or low-resolution, and images that fail to load.",
+    "3. **Find where it breaks**: each problem Pilot found, and for the content it can't try, read the layout code and work out what it would do: content sticking out of the viewport, spilling out of its parent, clipped, or overlapping; items that shrink when they shouldn't (an icon or avatar squeezed by flex), buttons that stretch, rows that misalign, text wrapping under an icon, images stretched or squashed. If trying it helps, put the content in temporarily and take it out again; no browser or screenshots.",
     "4. **Fix what breaks, without changing how it looks with its usual content**, the way this project does it (its utilities, its components):",
     "   - **Long text:** truncate it with an ellipsis (`truncate`, `text-overflow: ellipsis`) where one line matters, or clamp it to a few lines (`line-clamp-*`) where it can wrap; when the full text is lost, show it on hover (`title`, or the project's tooltip).",
     "   - **Flex and grid:** `min-width: 0` (`min-w-0`) on items holding text so they can shrink; `flex-shrink: 0` (`shrink-0`) on icons, avatars and buttons that mustn't; `minmax(0, 1fr)` columns; wrapping rows (`flex-wrap`) instead of overflowing ones.",
@@ -275,11 +280,86 @@ function formatBreakFix(changeSet: ChangeSet, request: BreakFixRequest): string 
     "   - **Missing parts:** no gap or empty box left behind; a simple empty state only where one is clearly needed.",
     "   In the check, an ellipsis on your deliberately long text is the fix working, not a problem.",
     "5. **Put the real content back.** Remove every temporary value you added: nothing of the test may stay in the code. With its usual content, the element must look as it did at the designer's width.",
-    `6. **Report** in your notes, in a line or two, what broke and how you fixed it, and anything for the designer to decide (a content limit to agree on, an empty state to design). When you report it done, Pilot runs the width check once more, with the usual content: problems come back to you once, as a follow-up.`,
+    `6. **Report** in your notes, in a line or two, what broke and how you fixed it, and anything for the designer to decide (a content limit to agree on, an empty state to design). When you report it done, Pilot runs the same stress test again, and the width check with the usual content (its look at the designer's width must be unchanged): what's left comes back to you once, as a follow-up.`,
     "",
     several > 1
       ? `Change only these elements and what they need (their children, their containers). If they come from a shared component, fix it there, so every instance gets sturdier, as long as its usual look doesn't change; ask before anything that would. ${firstChecked()}`
       : "Change only this element and what it needs (its children, its container). If it's a shared component, fix it there, so every instance gets sturdier, as long as its usual look doesn't change; ask before anything that would.",
+    "",
+    PROJECT_CODE,
+  );
+  return `${lines.join("\n")}\n`;
+}
+
+/** What Pilot's own stress test found before the job (BreakFixRequest.found), for the agent to start from. */
+function stressSection(request: BreakFixRequest): string[] {
+  const tested = request.tested ? ` (${request.tested})` : "";
+  if (!request.found) return [];
+  if (!request.found.length)
+    return [
+      "## What Pilot's stress test found",
+      "",
+      `Pilot put odd content into a copy of the page${tested} and measured the element: nothing broke. Check from the code what it can't put in (below), and fix only what would break; if nothing would, change nothing and say so.`,
+    ];
+  return [
+    "## What Pilot's stress test found",
+    "",
+    `Pilot put odd content into a copy of the page${tested}, measured the element at each width, and found what breaks (problems it already has with its usual content are left out). Fix each of these:`,
+    "",
+    ...request.found.map((f) => `- ${f}`),
+  ];
+}
+
+/**
+ * Make accessible: the designer asks the agent to make one element (or a few)
+ * accessible. Pilot audits it first (AccessibleRequest.found: what it measures
+ * on the page) and again when it's done, with every element's box at every
+ * width compared with before: the fixes mustn't change the designer's layout.
+ * The agent also reviews the code for what can't be measured, and its reply
+ * tells the designer what it changed.
+ */
+function formatAccessible(changeSet: ChangeSet, request: AccessibleRequest): string {
+  const { page, note } = changeSet;
+  const several = requestTargets(request).length;
+  const tested = request.tested ? ` (${request.tested})` : "";
+  const lines = [
+    "# Pilot: make accessible",
+    "",
+    several > 1
+      ? `A designer selected the ${several} elements below together in the browser with Pilot and asked you to make them accessible: usable with a keyboard and a screen reader, readable, and easy to tap, **without changing their layout**.`
+      : "A designer selected the element below in the browser with Pilot and asked you to make it accessible: usable with a keyboard and a screen reader, readable, and easy to tap, **without changing its layout**.",
+    "",
+    `Page: ${page.url} (${page.title || "untitled"}), seen at ${page.viewport.width}x${page.viewport.height}`,
+    "",
+    advancedTask(),
+  ];
+  if (note?.trim()) lines.push("", `Designer note: ${note.trim()}`);
+  if (request.attachments?.length)
+    lines.push("", ...attachmentLines(request.attachments, `The designer attached ${countFiles(request.attachments.length)}:`));
+  if (request.references?.length) lines.push("", ...referenceLines(request.references));
+  lines.push("", ...elementsSection(request), "", "## What Pilot's audit found", "");
+  if (!request.found)
+    lines.push("Pilot couldn't audit a copy of the page this time. Check contrast, names, focus, tap targets and motion from the code, then review it (step 2).");
+  else if (!request.found.length)
+    lines.push(`Pilot audited a copy of the page${tested}: nothing it measures needs fixing. Review the code (step 2) and fix only what it finds.`);
+  else lines.push(`Pilot audited a copy of the page${tested}. Fix each of these:`, "", ...request.found.map((f) => `- ${f}`));
+  lines.push(
+    "",
+    "## How to do it",
+    "",
+    "1. **Fix what Pilot found**, the way this project does it (its utilities, its components, its tokens):",
+    "   - **Contrast:** change the text color (or, when the text color is the brand's, the background) to the nearest shade that passes, in the project's palette or tokens, keeping the hue. Check it in both color schemes when the project has a dark mode. Say each color you changed, old → new, in your reply: the designer decides brand colors.",
+    "   - **Names:** an `aria-label` for controls with only an icon (and `aria-hidden=\"true\"` on the icon); `alt` text for meaningful images, saying what they show or do, and `alt=\"\"` for decorative ones; a `<label>` for each field (visually hidden with the project's `sr-only` utility when there's no visible one; a placeholder isn't a label). Never add visible text without asking.",
+    "   - **Focus:** a visible `:focus-visible` style (`focus-visible:` in Tailwind) for everything that can be tabbed to, in the project's style (its ring or outline utilities); don't remove the browser's outline without a replacement.",
+    "   - **Tap targets:** make the hit area at least 24×24px on phones **without changing how it looks or moving anything**: a transparent pseudo-element over it (`after:absolute after:-inset-2`, with `relative` on the control), never a bigger visible control or new spacing.",
+    "   - **Motion:** keep animations for people who haven't asked for reduced motion (`motion-safe:`, or a `prefers-reduced-motion` media query) and stop or shorten them for those who have.",
+    "2. **Review the code for what Pilot can't measure**, in these elements only: clickable `div`s or `span`s that should be a `button` or a link (with the keyboard working); ARIA that's wrong or redundant (a `role` without its required states, `aria-hidden` on something focusable, ARIA where a native element would do); headings out of order; link text that says nothing out of context (\"click here\", \"read more\" without a visible or hidden label); state shown by color alone; form errors not tied to their field. Fix what's clearly wrong; ask about anything that would change how it looks.",
+    "3. **Don't change the layout.** Every element must keep its size and position at every width: no new padding, margins, borders, font sizes or line heights, no wrapping or reordering, nothing added that takes space. Colors, focus styles, and attributes are fine. When you report it done, Pilot audits it again and compares every element's box at a phone width, each breakpoint and a wide desktop with before: anything moved or resized comes back to you, with what's left of the audit, once.",
+    "4. **Your reply is the designer's comment**: tell them what you changed, a short line per fix, grouped (contrast, names, focus, tap targets, motion, code), with each color change old → new; then anything they should decide or check. No preamble.",
+    "",
+    several > 1
+      ? `Change only these elements and what they need. If they come from a shared component, fix it there, so every instance gets the fix, as long as its look doesn't change; ask before anything that would. ${firstChecked()}`
+      : "Change only this element and what it needs. If it's a shared component, fix it there, so every instance gets the fix, as long as its look doesn't change; ask before anything that would.",
     "",
     PROJECT_CODE,
   );

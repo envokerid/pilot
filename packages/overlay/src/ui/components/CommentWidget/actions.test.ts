@@ -18,15 +18,20 @@ describe("the comment box's / menu", () => {
     expect(withoutQuery("/resp two columns", { start: 0, query: "resp" })).toEqual({ text: "two columns", caret: 0 });
   });
 
-  it("Pilot's own two: Make responsive always, Props only on a component's instance (and first there); Break and fix and the previews left", () => {
-    expect(matchActions("").map((a) => a.id)).toEqual(["responsive"]);
-    expect(matchActions("", { component: true }).map((a) => a.id)).toEqual(["props", "responsive"]);
+  it("Pilot's own: its three tasks always, Props only on a component's instance (and first there); the previews left", () => {
+    expect(matchActions("").map((a) => a.id)).toEqual(["responsive", "break-and-fix", "accessible"]);
+    expect(matchActions("", { component: true }).map((a) => a.id)).toEqual(["props", "responsive", "break-and-fix", "accessible"]);
     expect(matchActions("prop").map((a) => a.id)).toEqual([]);
     expect(matchActions("prop", { component: true }).map((a) => a.id)).toEqual(["props"]);
-    expect(matchActions("make").map((a) => a.id)).toEqual(["responsive"]);
-    expect(matchActions("break")).toEqual([]);
+    expect(matchActions("make").map((a) => a.id)).toEqual(["responsive", "accessible"]);
+    // A word of its name finds it, as a skill's.
+    expect(matchActions("resp").map((a) => a.id)).toEqual(["responsive"]);
+    expect(matchActions("break").map((a) => a.id)).toEqual(["break-and-fix"]);
+    expect(matchActions("access").map((a) => a.id)).toEqual(["accessible"]);
+    expect(matchActions("pilot").map((a) => a.id)).toEqual(["responsive", "break-and-fix", "accessible"]);
     expect(matchActions("container")).toEqual([]);
-    expect(actionName("responsive")).toBe("Make responsive");
+    expect(actionName("responsive")).toBe("pilot-make-responsive");
+    expect(actionName("accessible")).toBe("pilot-make-accessible");
   });
 
   it("the agent's skills: by name or a word of it, those that start with it first; not by description", () => {

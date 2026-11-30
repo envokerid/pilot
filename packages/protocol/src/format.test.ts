@@ -268,6 +268,7 @@ describe("formatPrompt", () => {
       formatPrompt(changeSet),
       formatPrompt({ ...changeSet, edits: [], request: { kind: "responsive", target, breakpoints: [] } }),
       formatPrompt({ ...changeSet, edits: [], request: { kind: "break-and-fix", target, breakpoints: [] } }),
+      formatPrompt({ ...changeSet, edits: [], request: { kind: "accessible", target, breakpoints: [] } }),
       formatPrompt({ ...changeSet, edits: [], request: { kind: "comment", target, breakpoints: [], thread: [{ from: "designer", text: "Calmer", at: "" }] } }),
     ];
     for (const text of prompts) {
@@ -516,6 +517,31 @@ describe("formatPrompt", () => {
     expect(html).toContain("means every one on this page only");
     // One element reads as before.
     expect(formatPrompt({ ...changeSet, edits: [], request: { kind: "comment", target, others: [], thread, breakpoints: [] } })).toContain("## `main > section.hero > h1`");
+  });
+});
+
+describe("Pilot's own tests in the prompt", () => {
+  const target = changeSet.edits[0]?.target as ChangeSet["edits"][number]["target"];
+
+  it("break and fix: what Pilot's stress test found, to start from; nothing found, said so", () => {
+    const found = formatPrompt({ ...changeSet, edits: [], request: { kind: "break-and-fix", target, breakpoints: [768], found: ["With long text, at 375px: `h3` sticks out."], tested: "long text; at 375px" } });
+    expect(found).toContain("## What Pilot's stress test found");
+    expect(found).toContain("(long text; at 375px)");
+    expect(found).toContain("- With long text, at 375px: `h3` sticks out.");
+    const none = formatPrompt({ ...changeSet, edits: [], request: { kind: "break-and-fix", target, breakpoints: [], found: [], tested: "long text" } });
+    expect(none).toContain("nothing broke");
+    // Not tested (no copy of the page): no section.
+    expect(formatPrompt({ ...changeSet, edits: [], request: { kind: "break-and-fix", target, breakpoints: [] } })).not.toContain("Pilot's stress test found");
+  });
+
+  it("make accessible: the audit's findings, the layout kept, the reply as the designer's comment", () => {
+    const text = formatPrompt({ ...changeSet, edits: [], request: { kind: "accessible", target, breakpoints: [768], found: ["`p` has a contrast of 2.1:1; it needs 4.5:1."], tested: "text contrast" } });
+    expect(text).toContain("# Pilot: make accessible");
+    expect(text).toContain("- `p` has a contrast of 2.1:1; it needs 4.5:1.");
+    expect(text).toContain("Don't change the layout.");
+    expect(text).toContain("Your reply is the designer's comment");
+    expect(formatPrompt({ ...changeSet, edits: [], request: { kind: "accessible", target, breakpoints: [] } })).toContain("Pilot couldn't audit a copy of the page");
+    expect(formatPrompt({ ...changeSet, edits: [], request: { kind: "accessible", target, breakpoints: [], found: [] } })).toContain("nothing it measures needs fixing");
   });
 });
 

@@ -2,9 +2,11 @@ import type { CommentAction } from "@pilot/protocol";
 
 /**
  * What the comment box's `/` menu offers: the designer's skills (see
- * matchSkills), after Pilot's own two, listed as skills of Pilot's (its
- * name in the row's corner, where a skill's author goes): Props, on a
- * component's instance, and Make responsive. The rest of Pilot's tasks
+ * matchSkills), after Pilot's own two, listed as skills: Props, on a
+ * component's instance (Pilot's name in the row's corner, where a skill's
+ * author goes), then pilot-make-responsive, pilot-break-and-fix and
+ * pilot-make-accessible (named as skills): Pilot's own tasks, each checked by
+ * Pilot on the page before and after. The rest of Pilot's tasks
  * (Break and fix) and the previews of what was planned left the menu (the
  * owner's call, 2026-11-24): the designer's skills, their team's own
  * workflows, are what `/` is for. `/` at the start of any word opens it
@@ -22,6 +24,8 @@ export interface Action {
   description: string;
   /** Offered only when the selection is a component's instance (its top-level element). */
   forComponent?: boolean;
+  /** Who made it, in the row's corner (a skill's author goes there): none for one named as a skill. */
+  author?: string;
 }
 
 /** Who made Pilot's own (the row's corner, as a skill's author). */
@@ -34,12 +38,29 @@ export const ACTIONS: Action[] = [
     name: "Props",
     description: "Change the component's props from a list",
     forComponent: true,
+    author: PILOT_AUTHOR,
   },
   {
+    // Named as a skill is, Pilot's in the name (the owner's call, 2026-11-30): it reads as one of the designer's
+    // skills, which is what the list is. Still Pilot's own task (its width check after done), not a SKILL.md.
     id: "responsive",
-    command: "responsive",
-    name: "Make responsive",
+    command: "pilot-make-responsive",
+    name: "pilot-make-responsive",
     description: "Make it work at every screen width",
+  },
+  {
+    // Pilot stress-tests it before and after (checks/stress.ts): its findings are the agent's list.
+    id: "break-and-fix",
+    command: "pilot-break-and-fix",
+    name: "pilot-break-and-fix",
+    description: "Make it hold up with long text, many items and broken images",
+  },
+  {
+    // Pilot audits it before and after (checks/a11y.ts), and checks the layout didn't change.
+    id: "accessible",
+    command: "pilot-make-accessible",
+    name: "pilot-make-accessible",
+    description: "Fix contrast, names, focus and tap targets, without changing the layout",
   },
 ];
 
@@ -67,7 +88,8 @@ export function matchActions(typed: string, context: { component?: boolean } = {
   // A component's (Props) only on a component's instance, and first there: it's what that selection is most likely for.
   const offered = ACTIONS.filter((a) => !a.forComponent || context.component);
   if (!query) return offered;
-  const words = (a: Action) => [a.command, ...a.name.toLowerCase().split(/\s+/)];
+  // A word of its name or command finds it, as a skill's (`responsive`, `make`, `pilot`).
+  const words = (a: Action) => [a.command, ...a.name.toLowerCase().split(/[-_:.\s]+/), ...a.command.split(/[-_:.\s]+/)];
   const starts = offered.filter((a) => words(a).some((w) => w.startsWith(query)));
   const contains = offered.filter((a) => !starts.includes(a) && (a.command.includes(query) || a.name.toLowerCase().includes(query)));
   return [...starts, ...contains];

@@ -160,7 +160,11 @@ Items marked *(chat loop)* were for an agent's chat running Pilot over MCP, up t
 - [x] Make responsive: a task job with its own prompt
 - [x] Actions in the comment box's `/` menu (Make responsive first), off the selection's corner; the reply comes back in the thread
 - [x] Break and fix: the agent stress-tests an element with odd content and fixes what breaks
-- [ ] Break and fix checked by Pilot itself: the width check with long text put in its copy of the page, ellipses counted as fixes
+- [x] Break and fix checked by Pilot itself: its stress test (long text, long words, many items, failing and odd images) in its copy of the page before the job (the agent's list) and after (one follow-up), ellipses counted as fixes; back in the `/` list as `pilot-break-and-fix` ([handoff.md](handoff.md), *Tasks: Break and fix*)
+- [x] `pilot-make-accessible`: Pilot's audit (contrast in light and dark, names, focus, tap targets, motion) before and after, the layout checked unchanged at every width, the agent's reply a comment of what it changed ([handoff.md](handoff.md), *Tasks: Make accessible*)
+- [x] Pilot's line at the end of its tasks' replies: what it measured, before and now
+- [ ] `pilot-use-tokens`: replace the element's hard-coded values (`#6d28d9`, `13px`) with the project's tokens, checked by Pilot as exactly: the element looks identical at every width (computed values unchanged), and its declared values now use the tokens. The next of Pilot's own actions, after the three (the owner, 2026-11-30: one to suggest if asked what to add next); for projects with a design system
+- [ ] Make accessible: the accessible name as screen readers compute it in full, and checks in the element's states (hover, open menus)
 - [ ] More `/` actions, and the menu's design (placeholder look now)
 - [x] Pilot's width check: a copy of the page in one hidden frame, the designer's width compared before and after, one follow-up after done (during the job too, with `pilot_check_widths`, in the chat loop: see *After agent runs*)
 - [x] Basic and advanced jobs: edits go fast, advanced tasks to a more capable model where the agent can
@@ -175,7 +179,7 @@ Items marked *(chat loop)* were for an agent's chat running Pilot over MCP, up t
 - [x] A comment carries the element's unsent changes (a chip in the box; applied and checked with it)
 - [x] Comment attachments (images, text files, PDFs): picked, previewed, sent with the comment or alone, saved by the hub in the OS temp folder, shown to the agent with the job
 - [ ] Design the file tile for attachments that aren't images (placeholder now)
-- Dropped (2026-11-24, the owner's call): the `/` actions listed as previews, and Break and fix left the menu: `/` is the designer's skills, after Pilot's own two (Props, Make responsive), each row with its author ([handoff.md](handoff.md), *The `/` menu*)
+- Dropped (2026-11-24, the owner's call; Break and fix came back on 2026-11-30 with Pilot's own stress test): the `/` actions listed as previews, and Break and fix left the menu: `/` is the designer's skills, after Pilot's own two (Props, Make responsive), each row with its author ([handoff.md](handoff.md), *The `/` menu*)
 - [x] Skills in the `/` menu: the agent's own skills (its project and home folders), picked as a chip, and the run starts with it as the agent's chat does (`/name`, `$name`) ([handoff.md](handoff.md), *Skills*)
   - [x] Replies: concise for comments (no longer one sentence), as the skill says with a skill; the skills group in the `@` list's design, the chip an action's
   - [ ] A Claude Code plugin's skills (`plugin:skill`), if designers ask

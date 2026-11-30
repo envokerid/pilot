@@ -71,6 +71,16 @@ export function schemeParts(scheme: ColorScheme | undefined): { selector: string
   return { selector: `:not(${other}, ${other} *)` };
 }
 
+/**
+ * How the project marks a scheme on its root, when it does it with a class or an attribute (`.dark`,
+ * `[data-theme="dark"]`): what a check puts on its copy of the page to see it in that scheme. Null for a media
+ * query (a frame can't be told the system's scheme) or no such rules.
+ */
+export function schemeToken(scheme: ColorScheme): string | null {
+  const form = projectForm();
+  return form.kind === "class" ? (form.tokens[scheme] ?? null) : null;
+}
+
 type Form = { kind: "media" } | { kind: "class"; tokens: Partial<Record<ColorScheme, string>> };
 
 let cached: { signature: string; form: Form } | null = null;

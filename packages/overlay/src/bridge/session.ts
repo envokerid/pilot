@@ -2,6 +2,8 @@ import type { AgentInfo, AgentQuestion, AgentRequest, AgentSetup, AgentSession, 
 import { attachmentType, requestTargets, SHARED_CHOICES } from "@pilot/protocol";
 import { hasCss, subjectLast, validSelector, wordsKey } from "../edits/condition.ts";
 import { checkWidths, problemLines, snapshotAt, type StyleSnapshot, widthsToCheck } from "../checks/widths.ts";
+import { auditAccessibility, type Boxes, layoutChanges } from "../checks/a11y.ts";
+import { stressTest } from "../checks/stress.ts";
 import { componentProps } from "../dom/component.ts";
 import { similarOf } from "../dom/similar.ts";
 import { type ChangeCounts, countChanges } from "../ui/changesLabel.ts";
@@ -76,6 +78,15 @@ export interface JobRecord {
   look?: Array<Look | null>;
   /** What the designer can ask their agent to allow (Job.allow): copied from its reply. */
   allow?: string;
+  /**
+   * pilot-break-and-fix and pilot-make-accessible: Pilot is testing the element before the job goes (its stress
+   * test, its audit), the job held here until its findings are in the prompt (see precheck).
+   */
+  precheck?: boolean;
+  /** How many problems Pilot's own test found before the job: for its line in the reply ("7 before, 0 now"). */
+  found?: number;
+  /** pilot-make-accessible: every element's box at each width before the job, per target's selector (the layout mustn't change). */
+  boxes?: Record<string, Boxes>;
 }
 
 /**
@@ -436,7 +447,10 @@ export class PilotSession {
     if (!this.canSendToAgent || this.anyBusy([element, ...others])) return null;
     const id = extras.id ?? newJobId();
     this.jobElements.set(id, [element, ...others]);
-    const job = this.post(id, buildRequest(element, kind, { id, note: extras.note, attachments: extras.attachments, references: extras.references, others }));
+    // Pilot's own test first (the stress test, the audit), its findings in the prompt: the job waits for it.
+    const tested = kind === "break-and-fix" || kind === "accessible";
+    const job = this.post(id, buildRequest(element, kind, { id, note: extras.note, attachments: extras.attachments, references: extras.references, others }), tested);
+    if (tested) void this.precheck(id);
     // The element at the designer's width as the code has it now (no
     // previews), while the agent starts: to tell what it changed there.
     const { page, request } = job.changeSet;
@@ -531,8 +545,8 @@ export class PilotSession {
     else if (skill) message.skill = skill;
     if (references.length) message.references = references;
     if (condition && !action) message.condition = condition;
-    // Not with an action: a task goes apart from the changes (see request), which wait for Send.
-    if (takesEdits && !action) message.takesEdits = true;
+    // With an action or a skill, they go first, as a job of their own (see postComment).
+    if (takesEdits) message.takesEdits = true;
     // Not with an action either: props go with a comment.
     if (props?.set.length && !action) message.props = props;
     const waiting = this.canSendToAgent && this.anyBusy([element, ...others]);
@@ -614,6 +628,26 @@ export class PilotSession {
     // with the unsent messages' words as its note and their files.
     const unsent = thread.messages.filter((m) => m.from === "designer" && (m.waiting || !m.jobId));
     const action = unsent.find((m) => m.action)?.action;
+    // An action or a skill with the designer's edits not sent yet: the edits first, as a job of their own (Send's,
+    // checked as Send's), and the comment queued after it (it goes once that's done: release). The action or skill
+    // then works on the code with the edits in: Make responsive keeps the designer's width as edited, and a skill
+    // isn't handed exact values to apply along with its own work (the owner's call, 2026-11-30; before, an action
+    // left them for Send and a skill took them in its own job).
+    if ((action || unsent.some((m) => m.skill)) && unsent.some((m) => m.takesEdits) && this.canSendToAgent) {
+      const elements = [element, ...others];
+      const only = (change: RecordedChange) => elements.includes(change.element);
+      const taken = this.history.changes({ unsent: true }).filter(only);
+      for (const e of elements) this.held.delete(e);
+      this.saveHeld();
+      if (taken.length && this.sendChanges(only)) {
+        const last = unsent.at(-1);
+        const messages = thread.messages.map((m) =>
+          unsent.includes(m) ? { ...m, takesEdits: undefined, waiting: true, ...(m === last ? { edits: countChanges(taken) } : {}) } : m,
+        );
+        this.patchThread(threadId, { messages });
+        return { job: null, changeSet: this.commentSet(element, messages, others) };
+      }
+    }
     let job: JobRecord | null;
     let changeSet: ChangeSet;
     let sentEdits: ChangeCounts | null = null;
@@ -780,7 +814,7 @@ export class PilotSession {
     return null;
   }
 
-  private post(id: string, changeSet: ChangeSet): JobRecord {
+  private post(id: string, changeSet: ChangeSet, hold = false): JobRecord {
     // Sending again: the runs that failed are said no more (their changes are unsent again already).
     for (const failed of this.jobs.filter((j) => j.error)) this.dismiss(failed.id);
     // A job waiting for the designer's answer on these elements: what it landed settles now (see settleLanded).
@@ -788,12 +822,13 @@ export class PilotSession {
     for (const asking of this.jobs.filter(awaitsAnswer)) {
       if (this.elementsOf(asking).some((e) => elements.includes(e))) settleLanded(this.history, asking.id);
     }
-    const job: JobRecord = { id, changeSet, status: "queued", createdAt: new Date().toISOString() };
+    const job: JobRecord = { id, changeSet, status: "queued", createdAt: new Date().toISOString(), ...(hold ? { precheck: true } : {}) };
     // A thread's job (a comment, a task): how its elements look now, for its reply (see watchLook).
     if (changeSet.request) job.look = looksOf(this.history, requestTargets(changeSet.request).map((t) => findTarget(t)));
     this.jobs = [...this.jobs, job];
     this.save();
-    void this.bridge?.postJob({ id, changeSet, status: "queued" });
+    // Held: it goes once Pilot's own test is in its prompt (see precheck).
+    if (!hold) void this.bridge?.postJob({ id, changeSet, status: "queued" });
     this.signIn();
     return job;
   }
@@ -1057,6 +1092,123 @@ export class PilotSession {
     });
   }
 
+  /** Jobs whose Pilot test is running now (see precheck). */
+  private prechecking = new Set<string>();
+
+  /**
+   * pilot-break-and-fix and pilot-make-accessible, before the job goes: Pilot's
+   * own test of its elements (the stress test, the audit) in its copy of the
+   * page, the findings put in the prompt (`found`, `tested`), so the agent
+   * starts from what's measured, not from guessing; then it's posted. Taken
+   * back meanwhile: nothing goes. When the copy can't be tested, `found` is
+   * left out and the prompt says nothing of it.
+   */
+  private async precheck(id: string): Promise<void> {
+    const job = this.jobs.find((j) => j.id === id);
+    const request = job?.changeSet.request;
+    if (!job || (request?.kind !== "break-and-fix" && request?.kind !== "accessible")) return;
+    this.prechecking.add(id);
+    try {
+      const width = job.changeSet.page.viewport.width;
+      const targets = requestTargets(request);
+      const found: string[] = [];
+      const boxes: Record<string, Boxes> = {};
+      let tested = "";
+      let ran = false;
+      let count = 0;
+      for (const [i, target] of targets.entries()) {
+        const prefix = targets.length > 1 ? `Element ${i + 1}: ` : "";
+        if (request.kind === "break-and-fix") {
+          const result = await stressTest(job.changeSet.page.url, target.selector, testWidths(request.breakpoints, width));
+          if (!result) continue;
+          ran = true;
+          tested ||= result.tested;
+          count += result.count;
+          found.push(...result.lines.map((l) => prefix + l));
+        } else {
+          const result = await auditAccessibility(job.changeSet.page.url, target.selector, testWidths(request.breakpoints, width), width);
+          if (!result) continue;
+          ran = true;
+          tested ||= result.tested;
+          boxes[target.selector] = result.boxes;
+          count += result.problems.length;
+          found.push(...result.problems.map((p) => prefix + p.text));
+        }
+      }
+      const current = this.jobs.find((j) => j.id === id);
+      if (!current?.precheck || current.status !== "queued") return;
+      const changeSet = ran ? ({ ...current.changeSet, request: { ...request, found, tested } } as ChangeSet) : current.changeSet;
+      this.patch(id, { changeSet, precheck: undefined, ...(ran ? { found: count } : {}), ...(Object.keys(boxes).length ? { boxes } : {}) });
+      void this.bridge?.postJob({ id, changeSet, status: "queued" });
+    } finally {
+      this.prechecking.delete(id);
+    }
+  }
+
+  /**
+   * A done task, checked: Make responsive's width check; Break and fix's
+   * width check (the usual content, its look at the designer's width) and its
+   * stress test again; Make accessible's audit again and every element's box
+   * against before. `problems` go back once; `summary` is Pilot's line in the
+   * reply once it's accepted.
+   */
+  private async taskCheck(job: JobRecord): Promise<{ check?: WidthCheck; problems: string[]; summary: string } | null> {
+    const { page, request } = job.changeSet;
+    if (!request || (request.kind !== "responsive" && request.kind !== "break-and-fix" && request.kind !== "accessible")) return null;
+    const width = page.viewport.width;
+    const targets = requestTargets(request);
+    const prefix = (i: number) => (targets.length > 1 ? `Element ${i + 1}: ` : "");
+    if (request.kind === "accessible") {
+      const problems: string[] = [];
+      let issues = 0;
+      let moved = 0;
+      let measuredAt = "";
+      for (const [i, target] of targets.entries()) {
+        const result = await auditAccessibility(page.url, target.selector, testWidths(request.breakpoints, width), width);
+        if (!result) continue;
+        measuredAt ||= Object.keys(result.boxes).join(", ");
+        issues += result.problems.length;
+        problems.push(...result.problems.map((p) => prefix(i) + p.text));
+        const before = job.boxes?.[target.selector];
+        const changes = before ? layoutChanges(before, result.boxes, result.labels) : [];
+        moved += changes.length;
+        problems.push(...changes.map((c) => `${prefix(i)}The layout changed: ${c}`));
+      }
+      const layout = !measuredAt ? "" : moved ? ` ${moved === 1 ? "One element" : `${moved} elements`} moved or changed size.` : ` The layout is unchanged at ${measuredAt}px.`;
+      const counts = job.found === undefined ? `${plural(issues, "accessibility issue")} found.` : `${plural(job.found, "accessibility issue")} before, ${issues} now.`;
+      return { problems, summary: `**Pilot checked it:** ${counts}${layout}` };
+    }
+    const running = this.runCheck(job);
+    const check = running ? await running : undefined;
+    const problems = check?.problems ? problemLines(check) : [];
+    const atWidths = check ? `${check.widths[0]?.width}–${check.widths.at(-1)?.width}px` : "";
+    const look = check?.changedAtDesignerWidth?.length ? " Its look at your width changed." : check ? " Its look at your width is unchanged." : "";
+    if (request.kind === "responsive") {
+      return { check, problems, summary: `**Pilot checked it** at ${atWidths}: ${problems.length ? plural(problems.length, "problem") : "nothing sticks out, spills, is clipped or overlaps"}.${look}` };
+    }
+    let remaining = 0;
+    let tried = "";
+    for (const [i, target] of targets.entries()) {
+      const result = await stressTest(page.url, target.selector, testWidths(request.breakpoints, width));
+      if (!result) continue;
+      tried ||= result.tested;
+      remaining += result.count;
+      problems.push(...result.lines.map((l) => prefix(i) + l));
+    }
+    const counts = job.found === undefined ? `${plural(remaining, "problem")} found.` : `${plural(job.found, "problem")} before, ${remaining} now.`;
+    // What it really tried (images only where there are some).
+    return { check, problems, summary: `**Pilot checked it** with odd content (${tried || "it couldn't test a copy of the page"}): ${counts}${look}` };
+  }
+
+  /** Pilot's line at the end of a task's reply in its thread (see taskCheck). */
+  private summarize(job: JobRecord, summary: string): void {
+    const thread = this.threads.find((t) => t.messages.some((m) => m.replyTo === job.id));
+    if (!thread) return;
+    this.patchThread(thread.id, {
+      messages: thread.messages.map((m) => (m.replyTo === job.id && !m.text.includes(summary) ? { ...m, text: `${m.text}\n\n${summary}` } : m)),
+    });
+  }
+
   /** A task's width check, now (`pilot_check_widths`, and after done). */
   private runCheck(job: JobRecord): Promise<WidthCheck> | null {
     const { page, request } = job.changeSet;
@@ -1080,6 +1232,11 @@ export class PilotSession {
     for (const job of this.jobs) {
       // An answer that waits isn't the hub's yet (see answer): it goes once the other job is finished.
       if (job.answerWaits) continue;
+      // Held for Pilot's own test (a reload stopped it): tested again, then posted.
+      if (job.precheck) {
+        if (!this.prechecking.has(job.id)) void this.precheck(job.id);
+        continue;
+      }
       if (job.status === "queued" || job.status === "working") {
         void this.bridge?.postJob({
           id: job.id,
@@ -1140,9 +1297,10 @@ export class PilotSession {
   }
 
   /**
-   * A done task (Make responsive): Pilot runs the width check once hot
-   * reload had a moment. Problems go back to the agent once, as a
-   * follow-up; after it, Pilot takes what the code gives.
+   * A done task (pilot-make-responsive, -break-and-fix, -make-accessible): Pilot
+   * runs its checks once hot reload had a moment (see taskCheck). Problems go
+   * back to the agent once, as a follow-up; after it, Pilot takes what the code
+   * gives, and says in the reply what it measured.
    */
   private verifyTask(job: JobRecord): void {
     // Asked from the comment box: the agent's notes are its reply in the thread.
@@ -1154,11 +1312,13 @@ export class PilotSession {
     const t = setTimeout(async () => {
       this.timers.delete(t);
       const current = this.jobs.find((j) => j.id === job.id);
-      const check = current && (await this.runCheck(current));
-      if (stopped || !current || !check) return;
+      const result = current && (await this.taskCheck(current));
+      if (stopped || !current || !result) return;
       this.watching.delete(job.id);
-      this.patch(job.id, { check });
-      if (check.problems && (current.attempt ?? 1) < 2) return this.followUp(job.id, [], problemLines(check));
+      if (result.check) this.patch(job.id, { check: result.check });
+      if (result.problems.length && (current.attempt ?? 1) < 2) return this.followUp(job.id, [], result.problems);
+      // Accepted: Pilot's own line in the reply, what it measured, before and now.
+      this.summarize(current, result.summary);
       this.accept(job.id);
     }, TASK_SETTLE);
     this.timers.add(t);
@@ -1542,3 +1702,15 @@ function rememberProps(component: string, file: string | undefined, props: PropS
   }
 }
 
+
+
+/** The widths Pilot's stress test and audit measure: a phone, each breakpoint, the designer's, a wide desktop (8 at most). */
+function testWidths(breakpoints: readonly number[], designerWidth: number): number[] {
+  const all = [...new Set([375, ...breakpoints, designerWidth, 1440])].filter((w) => w >= 320 && w <= 2560).sort((a, b) => a - b);
+  return all.length <= 8 ? all : [...new Set([375, designerWidth, 1440, ...breakpoints])].slice(0, 8).sort((a, b) => a - b);
+}
+
+/** `1 problem`, `7 problems`. */
+function plural(n: number, noun: string): string {
+  return `${n} ${noun}${n === 1 ? "" : "s"}`;
+}

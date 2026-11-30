@@ -22,7 +22,7 @@ import { PropsList } from "../PropsList/PropsList.tsx";
 import { ScrollThumb } from "../ScrollThumb/ScrollThumb.tsx";
 import { scrollWithin } from "../../../dom/reveal.ts";
 import { Tooltip } from "../Tooltip/Tooltip.tsx";
-import { actionAt, actionCommand, actionName, matchActions, matchSkills, PILOT_AUTHOR, withoutQuery } from "./actions.ts";
+import { actionAt, actionCommand, actionName, matchActions, matchSkills, withoutQuery } from "./actions.ts";
 import { renderMarkdown } from "./markdown.tsx";
 import { propsInText } from "./propLines.ts";
 import { insertMention, matchMentions, type MentionOption, mentionAt, mentionsIn, projectOptions, splitMentions } from "./mentions.ts";
@@ -547,7 +547,7 @@ export function CommentWidget({
   // The edits chip: on until the designer takes it off, for this message.
   const [withEdits, setWithEdits] = useState(true);
   const editsCount = edits.styles + edits.texts;
-  const editsGo = editsCount > 0 && withEdits && !action;
+  const editsGo = editsCount > 0 && withEdits;
 
   // Words, files, an action, or any of them together; files upload first, so sending can take a moment.
   const [sending, setSending] = useState(false);
@@ -737,14 +737,11 @@ export function CommentWidget({
                     {/* Chips are for writing: sent, an action or a skill reads as typed (`/responsive`, `/better-ui`), and the edits that went with it as words, in green. */}
                     {(m.text || m.action || m.skill || m.edits) && (
                       <p>
+                        {/* In the order they went: the edits first, then the action or skill. */}
+                        {m.edits ? <span class="mention">{changesLabel(m.edits)}</span> : null}
+                        {m.edits && (m.action || m.skill) ? " " : null}
                         {m.action && <span class="mention">/{actionCommand(m.action)}</span>}
                         {!m.action && m.skill && <span class="mention">/{m.skill}</span>}
-                        {m.edits ? (
-                          <span class="mention">
-                            {m.action || m.skill ? " " : ""}
-                            {changesLabel(m.edits)}
-                          </span>
-                        ) : null}
                         {(m.action || m.skill || m.edits) && m.text ? " " : null}
                         {splitMentions(m.text, m.references).map((part, j) =>
                           part.mention ? (
@@ -821,9 +818,9 @@ export function CommentWidget({
         <div class="composer">
           {(action || skill || (editsCount > 0 && withEdits)) && (
             <div class="action-chip-row">
-              {/* The editor's changes on the selection go with the comment (not with an action: they wait for Send). */}
-              {editsCount > 0 && withEdits && !action && (
-                <span class="action-chip" data-kind="edits" title="Your edits on this element, not sent yet, go with the comment">
+              {/* The editor's changes on the selection go with the comment; with an action or a skill, first, as a job of their own. */}
+              {editsCount > 0 && withEdits && (
+                <span class="action-chip" data-kind="edits" title={action || skill ? "Sent first, then the skill" : "Your unsent edits go with the comment"}>
                   {changesLabel(edits)}
                   <button
                     type="button"
@@ -840,7 +837,7 @@ export function CommentWidget({
               )}
               {action && (
                 <span class="action-chip">
-                  {actionName(action)}
+                  <span class="action-chip-label">{actionName(action)}</span>
                   <button
                     type="button"
                     class="action-remove"
@@ -856,8 +853,8 @@ export function CommentWidget({
               )}
               {/* A skill of the agent's, picked from the `/` list: its name, as the agent calls it, in an action's chip. */}
               {skill && (
-                <span class="action-chip" data-kind="skill" title="Your agent uses this skill for the comment">
-                  {skill}
+                <span class="action-chip" data-kind="skill" title={skill}>
+                  <span class="action-chip-label">{skill}</span>
                   <button
                     type="button"
                     class="action-remove"
@@ -970,7 +967,7 @@ export function CommentWidget({
                 >
                   <span class="action-head">
                     <span class="action-name">{a.name}</span>
-                    <span class="action-author">{PILOT_AUTHOR}</span>
+                    {a.author && <span class="action-author">{a.author}</span>}
                   </span>
                   <span class="action-description">{a.description}</span>
                 </div>

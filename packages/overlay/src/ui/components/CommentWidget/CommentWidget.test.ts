@@ -96,14 +96,16 @@ describe("CommentWidget's / menu", () => {
     expect(onSend).toHaveBeenCalledWith("Only the tone", [], "props", [], false, []);
   });
 
-  it("Pilot's own two say Pilot in the corner; Break and fix and the previews aren't there any more", async () => {
+  it("Props says Pilot in the corner; Pilot's three tasks are named as skills, no corner; the previews aren't there any more", async () => {
     draw(undefined, undefined, "Button");
     await type("/");
     expect([...container.querySelectorAll(".action-option")].map((o) => [o.querySelector(".action-name")?.textContent, o.querySelector(".action-author")?.textContent])).toEqual([
       ["Props", "Pilot"],
-      ["Make responsive", "Pilot"],
+      ["pilot-make-responsive", undefined],
+      ["pilot-break-and-fix", undefined],
+      ["pilot-make-accessible", undefined],
     ]);
-    await type("/break");
+    await type("/container");
     expect(container.querySelector("#pilot-actions")).toBeNull();
     expect(field().placeholder).toBe("Ask the agent, or / for skills");
   });
@@ -237,7 +239,7 @@ describe("CommentWidget's edits chip", () => {
     expect(onSend).toHaveBeenCalledWith("Like this, on mobile too", [], undefined, [], true, []);
   });
 
-  it("taken off, they stay for Send; with an action, the chip isn't there (a task goes apart)", async () => {
+  it("taken off, they stay for Send; with an action, the chip stays first (they go first, then the action)", async () => {
     const onSend = drawWith({ styles: 1, texts: 1 });
     expect(chip()?.textContent).toBe("1 style change and 1 text change");
     act(() => (chip()?.querySelector("button") as HTMLButtonElement).click());
@@ -255,9 +257,10 @@ describe("CommentWidget's edits chip", () => {
     );
     await type("/prop");
     await press("Enter");
-    expect(chip()).toBeNull();
+    expect(chip()?.textContent).toBe("2 style changes");
+    expect([...container.querySelectorAll(".action-chip")].map((c) => c.textContent)).toEqual(["2 style changes", "Props"]);
     await press("Enter");
-    expect(withAction).toHaveBeenCalledWith("", [], "props", [], false, []);
+    expect(withAction).toHaveBeenCalledWith("", [], "props", [], true, []);
   });
 
   it("none: no chip", () => {
@@ -391,7 +394,7 @@ describe("CommentWidget's @ mentions", () => {
       ),
     );
     expect([...container.querySelectorAll(".message p")].map((p) => p.innerHTML)).toEqual([
-      '<span class="mention">/responsive</span> Two columns on tablet',
+      '<span class="mention">/pilot-make-responsive</span> Two columns on tablet',
       '<span class="mention">/props</span>',
       '<span class="mention">2 style changes</span> Like this',
     ]);

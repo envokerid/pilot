@@ -187,13 +187,16 @@ export function problemLines(check: WidthCheck): string[] {
 // Measuring
 
 /** The element and what's in it at one width, in a document laid out at that width. */
-export function measure(doc: Document, selector: string, width: number): Measured {
+export function measure(doc: Document, selector: string, width: number, keyOf?: (el: Element, index: number) => string): Measured {
   const root = doc.querySelector(selector);
   if (!root) return { found: false, problems: [], notes: [] };
   const win = doc.defaultView as Window;
   const style = (el: Element) => win.getComputedStyle(el);
   const elements = [root, ...Array.from(root.querySelectorAll("*")).slice(0, MAX_ELEMENTS - 1)];
+  // A problem's element in its key: its place in the element by default; the stress test's own key (its content
+  // changed, items added), so the same element's problem reads the same with any content.
   const index = new Map(elements.map((el, i) => [el, i]));
+  const k = (el: Element) => (keyOf ? keyOf(el, index.get(el) as number) : String(index.get(el)));
   const label = (el: Element) => labelOf(el, el === root);
   const vw = doc.documentElement.clientWidth;
   const problems: Measured["problems"] = [];
@@ -224,7 +227,7 @@ export function measure(doc: Document, selector: string, width: number): Measure
         const right = rect.right > vw + 1;
         const by = Math.round(right ? rect.right - vw : -rect.left);
         problems.push({
-          key: `viewport:${i}`,
+          key: `viewport:${k(el)}`,
           text: `${label(el)} sticks out of the viewport ${by}px on the ${right ? "right" : "left"} (it's ${Math.round(rect.width)}px wide, the viewport ${vw}px).`,
         });
       }
@@ -234,7 +237,7 @@ export function measure(doc: Document, selector: string, width: number): Measure
       const p = parentIn.getBoundingClientRect();
       const by = Math.round(Math.max(rect.right - p.right, p.left - rect.left));
       if (by > 1 && rect.width > 0 && !sticking.has(parentIn)) {
-        if (!spilling.has(parentIn)) problems.push({ key: `parent:${i}`, text: `${label(el)} spills ${by}px out of ${label(parentIn)}.` });
+        if (!spilling.has(parentIn)) problems.push({ key: `parent:${k(el)}`, text: `${label(el)} spills ${by}px out of ${label(parentIn)}.` });
         spilling.add(el);
       }
     }
@@ -244,7 +247,7 @@ export function measure(doc: Document, selector: string, width: number): Measure
     if (hidden > 1 && el.clientWidth > 0) {
       if (cs.overflowX === "hidden" || cs.overflowX === "clip") {
         const what = cs.textOverflow === "ellipsis" ? "cuts its text short (ellipsis)" : `clips ${hidden}px of its content`;
-        problems.push({ key: `clip:${i}`, text: `${label(el)} ${what}.` });
+        problems.push({ key: `clip:${k(el)}`, text: `${label(el)} ${what}.` });
       } else if (cs.overflowX === "auto" || cs.overflowX === "scroll") {
         notes.push(`${label(el)} scrolls sideways: ${el.scrollWidth}px of content in ${el.clientWidth}px.`);
       }
@@ -262,7 +265,7 @@ export function measure(doc: Document, selector: string, width: number): Measure
           const w = Math.min(ra.right, rb.right) - Math.max(ra.left, rb.left);
           const h = Math.min(ra.bottom, rb.bottom) - Math.max(ra.top, rb.top);
           if (w > 2 && h > 2) {
-            problems.push({ key: `overlap:${index.get(ka)}:${index.get(kb)}`, text: `${label(ka)} and ${label(kb)} overlap (${Math.round(w)}×${Math.round(h)}px).` });
+            problems.push({ key: `overlap:${k(ka)}:${k(kb)}`, text: `${label(ka)} and ${label(kb)} overlap (${Math.round(w)}×${Math.round(h)}px).` });
           }
         }
       }
@@ -314,7 +317,7 @@ function isTarget(el: Element): boolean {
  * with the text inside it when it has none of its own, and which one it is
  * when its siblings look the same (`2 of 3`). The selected one says so.
  */
-function labelOf(el: Element, isRoot: boolean): string {
+export function labelOf(el: Element, isRoot: boolean): string {
   const { tag, identifiers, text } = describe(el);
   const classes = Array.from(el.classList).slice(0, 3).map((c) => `.${c}`).join("");
   const inside = text ?? textInside(el);
@@ -375,18 +378,38 @@ async function atWidths<T>(
   widths: readonly number[],
   fn: (doc: Document, width: number) => T,
 ): Promise<{ source: PageSource; results: Map<number, T> } | null> {
+  return inFrame(url, selector, async (doc, at, source) => {
+    const results = new Map<number, T>();
+    for (const width of widths) {
+      await at(width);
+      results.set(width, fn(doc, width));
+    }
+    return { source, results };
+  });
+}
+
+/**
+ * The page in one hidden frame (its copy, else loaded from `url`; see
+ * atWidths), for `fn` to measure: `at(width)` lays it out at a width. The
+ * frame goes when `fn` is done. Null when neither has `selector` in time.
+ * For checks that change the copy as they go (the stress test puts odd
+ * content in; the audit focuses elements and switches the color scheme).
+ */
+export async function inFrame<T>(
+  url: string,
+  selector: string,
+  fn: (doc: Document, at: (width: number) => Promise<void>, source: PageSource) => Promise<T>,
+): Promise<T | null> {
   for (const source of ["copy", "load"] as const) {
-    const frame = probeFrame(widths[0] ?? DESKTOP, source);
+    const frame = probeFrame(DESKTOP, source);
     try {
       const doc = await (source === "copy" ? openCopy(frame, selector) : openUrl(frame, url, selector));
       if (!doc) continue;
-      const results = new Map<number, T>();
-      for (const width of widths) {
+      const at = async (width: number) => {
         frame.style.width = `${width}px`;
         await settle(source);
-        results.set(width, fn(doc, width));
-      }
-      return { source, results };
+      };
+      return await fn(doc, at, source);
     } catch {
       // The next way, or none.
     } finally {

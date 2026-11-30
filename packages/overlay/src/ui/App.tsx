@@ -949,11 +949,13 @@ export function agentName(label: string | undefined): string | undefined {
 
 /** Where a thread's latest comment stands, while it's with the agent. */
 function threadJobStatus(job: JobRecord): string | undefined {
+  if (job.precheck) return statusText(job);
   if (job.status === "queued") return "Queued";
   if (job.status === "working") return `${agentName(job.agent?.label) ?? "The agent"} is working on it`;
-  // A task (Make responsive, Break and fix) is done, and Pilot checks it before taking it.
+  // A task is done, and Pilot checks it before taking it.
   const kind = job.changeSet.request?.kind;
-  if (job.status === "done" && !job.checked && (kind === "responsive" || kind === "break-and-fix")) return "Checking every width";
+  if (job.status === "done" && !job.checked && kind === "responsive") return "Checking every width";
+  if (job.status === "done" && !job.checked && (kind === "break-and-fix" || kind === "accessible")) return statusText(job);
   return undefined;
 }
 

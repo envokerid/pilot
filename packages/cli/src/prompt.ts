@@ -173,6 +173,8 @@ export function notesFor(job: Job): string {
       return "what changed at which widths, anything left for the designer";
     case "break-and-fix":
       return "what broke and how you fixed it, anything for the designer to decide";
+    case "accessible":
+      return "your reply in the designer's comment thread: what you changed, a short line per fix, grouped, each color change old → new; then anything for the designer to decide";
     case "props":
       return "one short sentence for the designer, like a chat message; the props go in `props`";
     default:
@@ -181,9 +183,9 @@ export function notesFor(job: Job): string {
 }
 
 /**
- * A task's follow-up (Make responsive, Break and fix): the problems Pilot's
- * width check found once the agent was done, then the task again for
- * reference.
+ * A task's follow-up (Make responsive, Break and fix, Make accessible): the
+ * problems Pilot's checks found once the agent was done, then the task again
+ * for reference.
  */
 export function taskFollowUp(job: Job): string {
   const request = job.changeSet.request;
@@ -204,12 +206,15 @@ export function taskFollowUp(job: Job): string {
       formatPrompt(job.changeSet),
     ].join("\n");
   const breakFix = request?.kind === "break-and-fix";
+  const accessible = request?.kind === "accessible";
   const lines = [
-    breakFix ? "# Pilot: break and fix, follow-up" : "# Pilot: make responsive, follow-up",
+    breakFix ? "# Pilot: break and fix, follow-up" : accessible ? "# Pilot: make accessible, follow-up" : "# Pilot: make responsive, follow-up",
     "",
     breakFix
-      ? `You stress-tested ${target} and reported it done, but Pilot's width check (the page with its usual content, measured at each width) finds these problems. If one comes from test content still in the code, remove it:`
-      : `You made ${target} responsive, but Pilot's width check (the page measured at each width) still finds these problems:`,
+      ? `You made ${target} hold up with odd content and reported it done, but Pilot's checks find these problems: its stress test (odd content put into a copy of the page) and its width check (the usual content, measured at each width, its look at the designer's width unchanged). If one comes from test content still in the code, remove it:`
+      : accessible
+        ? `You made ${target} accessible and reported it done, but Pilot's audit (and its comparison of every element's box at every width with before: the layout mustn't change) finds these problems:`
+        : `You made ${target} responsive, but Pilot's width check (the page measured at each width) still finds these problems:`,
     "",
     ...(job.issues ?? []).map((i) => `- ${i}`),
     "",

@@ -361,8 +361,17 @@ export function CommentWidget({
     setDragging(false);
   };
 
+  // Focused, a draft reopens with the caret at its end, read as typed: the
+  // lists open for what's right before it, so a box closed on `@` or `/`
+  // (after Esc or not) reopens with its list, as when it was typed. Esc's
+  // dismissal is for that moment, not for the next time the box opens.
   useEffect(() => {
-    if (autoFocus) fieldRef.current?.focus();
+    const field = fieldRef.current;
+    if (!autoFocus || !field) return;
+    field.focus();
+    const end = field.value.length;
+    field.setSelectionRange(end, end);
+    setCaret(end);
   }, []);
   // The latest message in view: the thread opens scrolled to the bottom, and
   // stays there while its content settles (fonts loading, a reply arriving)

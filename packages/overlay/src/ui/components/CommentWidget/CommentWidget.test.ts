@@ -324,6 +324,42 @@ describe("CommentWidget's props", () => {
   });
 });
 
+describe("CommentWidget's draft, reopened", () => {
+  const reopen = (initialText: string, mentions?: () => MentionOption[]) =>
+    act(() =>
+      render(
+        h(CommentWidget, { element, anchor: new DOMRect(0, 0, 100, 40), thread: null, onSend: () => "sent" as const, onClose: () => {}, agentOn: true, mentions, component: "Button", initialText }),
+        container,
+      ),
+    );
+  const mentions = () => [{ group: "Tokens", label: "--radius", insert: "--radius", detail: "8px" } satisfies MentionOption];
+
+  it("closed on a bare @ (after Esc too), it reopens with the list, the caret at the end", async () => {
+    draw(undefined, mentions);
+    await type("@");
+    await press("Escape");
+    expect(container.querySelector("#pilot-mentions")).toBeNull();
+    act(() => render(null, container));
+    reopen("@", mentions);
+    expect(container.querySelector("#pilot-mentions .mention-option")?.textContent).toContain("--radius");
+    expect(field().selectionStart).toBe(1);
+  });
+
+  it("closed on / or a partial @query, the same: the list for what's before the caret", async () => {
+    reopen("make it /");
+    expect(container.querySelector("#pilot-actions")).not.toBeNull();
+    act(() => render(null, container));
+    reopen("like @rad", mentions);
+    expect([...container.querySelectorAll(".mention-option .action-name")].map((e) => e.textContent)).toEqual(["--radius"]);
+  });
+
+  it("a draft with no @ or / before the caret opens no list", async () => {
+    reopen("make it @rad bigger", mentions);
+    expect(container.querySelector("#pilot-mentions")).toBeNull();
+    expect(container.querySelector("#pilot-actions")).toBeNull();
+  });
+});
+
 describe("CommentWidget's @ mentions", () => {
   const options: MentionOption[] = [
     { group: "Tokens", label: "--color-accent", insert: "--color-accent", detail: "#1cf69e", swatch: "#1cf69e" },

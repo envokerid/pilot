@@ -324,9 +324,10 @@ export function App({ host, dev, nameAttributes, history, session, onReattach, o
   };
   // Jobs not finished yet: waiting, an agent applying, checking the page. Not one whose question waits for the
   // designer (awaitsAnswer): nothing runs until they answer, then it's running again.
-  const pending = (session?.jobs ?? []).filter(
+  const pendingJobs = (session?.jobs ?? []).filter(
     (j) => !awaitsAnswer(j) && (j.status === "queued" || j.status === "working" || (j.status === "done" && !j.checked && !j.error)),
-  ).length;
+  );
+  const pending = pendingJobs.length;
   // The toolbar's alerts. Pilot not running for the site (or an older one in the way): on Comment and Send both, jobs
   // or not (whatever goes next can't go), so cancelling the stuck jobs doesn't hide it. A run that failed or went
   // quiet: on Comment for stuck jobs asked in a thread (comments, tasks from the comment box), on Send for the rest.
@@ -339,8 +340,10 @@ export function App({ host, dev, nameAttributes, history, session, onReattach, o
           ...(stuck.jobs.some(inThread) ? { comment: stuckAlert } : {}),
           ...(stuck.jobs.some((id) => !inThread(id)) ? { send: stuckAlert } : {}),
         };
-  // Every job stuck: none is being worked on, so the jobs button (its agent at work) goes.
-  const running = stuck && stuck.jobs.length >= pending ? 0 : pending;
+  // The jobs being worked on, the stuck ones left out: with every job stuck, the jobs button (its agent at work)
+  // goes. Counted by job, not by number: a run that failed (stuck, but no longer pending) once hid the button
+  // of another job still running.
+  const running = stuck ? pendingJobs.filter((j) => !stuck.jobs.includes(j.id)).length : pending;
   // Where the designer dragged the toolbar (null: centered at the bottom), kept through reloads.
   const [toolbarSpot, setToolbarSpot] = useState<ToolbarSpot | null>(loadSpot);
   const moveToolbar = (spot: ToolbarSpot) => {

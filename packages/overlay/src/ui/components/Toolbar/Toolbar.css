@@ -108,6 +108,13 @@
     animation: pop-in 0.2s ease-out both;
   }
 
+  /* There when the toolbar opens (jobs running, a reload): no arrival. */
+  .jobs-slot[data-still],
+  .jobs-slot[data-still] .jobs,
+  .jobs-slot[data-still] .pill {
+    animation: none;
+  }
+
   .jobs-slot[data-leaving] {
     animation-name: slot-out;
   }

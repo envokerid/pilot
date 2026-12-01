@@ -492,7 +492,7 @@ describe("formatPrompt", () => {
     expect(breakFix).toContain("stress-test each of them");
     // Look-alikes the job leaves out: counted, and the agent asks rather than guess.
     const card = formatPrompt({ ...changeSet, edits: [{ ...(changeSet.edits[0] as ChangeSet["edits"][number]), target: { ...target, lookAlikes: 2 } }] });
-    expect(card).toContain("- Look-alikes: 2 more on the page (the same part of other copies), not in this job");
+    expect(card).toContain("- Look-alikes: 2 more on the page (the same part of other copies), not in this job. If the code that renders this one renders them too (a shared component, a loop), don't change it there, nor single this one out in it: leave it and ask (*Shared code, only some copies*, above)");
     expect(card).toContain("Shared code, only some copies");
     expect(card).toContain("New variant\" (as the question in your reply's `pilot` block)");
     // Found by component (React, Vue): which component, where its code is, and whose instances the look-alikes are.

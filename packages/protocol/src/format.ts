@@ -654,7 +654,11 @@ function targetLines(target: ElementTarget): string[] {
   }
   if (target.lookAlikes) {
     const of = target.lookAlikesOf ? `other instances of \`${target.lookAlikesOf}\`, the same part of each` : "the same part of other copies";
-    out.push(`- Look-alikes: ${target.lookAlikes} more on the page (${of}), not in this job`);
+    // What to do, said on the element itself too: a guideline far above it was skipped (a chip in a loop, changed
+    // for that one alone, without asking).
+    out.push(
+      `- Look-alikes: ${target.lookAlikes} more on the page (${of}), not in this job. If the code that renders this one renders them too (a shared component, a loop), don't change it there, nor single this one out in it: leave it and ask (*Shared code, only some copies*, above)`,
+    );
   }
   if (target.everyCopy) {
     out.push(

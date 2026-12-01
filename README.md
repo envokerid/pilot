@@ -2,6 +2,8 @@
 
 **Design in your running app. Your agents write the code.**
 
+https://github.com/user-attachments/assets/bf0902d9-810d-4184-b507-95e2cabf0185
+
 Pilot turns the page you're building into a design surface for your agents. You edit, ask for changes or run tasks, they write the code while you keep going, and Pilot checks the real page to show you what landed, not what the agent says it did.
 
 - **Edit.** Select an element, type a property the way you'd type a Tailwind class (`pt`, `w`, `gap-x`), and set it with a visual control.

@@ -2,7 +2,7 @@
 
 **Design in your running app. Your agents write the code.**
 
-https://github.com/user-attachments/assets/bf0902d9-810d-4184-b507-95e2cabf0185
+https://github.com/user-attachments/assets/ec5ad851-35b6-4b15-b19e-57bb56b3db90
 
 Pilot turns the page you're building into a design surface for your agents. You edit, ask for changes or run tasks, they write the code while you keep going, and Pilot checks the real page to show you what landed, not what the agent says it did.
 

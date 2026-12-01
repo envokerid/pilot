@@ -174,7 +174,7 @@ With **Select** on, **double-click** a text to edit it in place. **Enter** is do
 - **Unsent edits go along:** edits you made on those elements show as a chip ("2 changes") and go with the comment; remove the chip to keep them for Send. Where the comment and an edit disagree, the comment wins. With a skill or `pilot-make-responsive` picked, the edits go first, then the skill works on the result: both chips show, the edits' first.
 - Each element has a **thread**: the agent replies in it, and you can reply to follow up ("a bit more"): the agent remembers the thread.
 - A thread with a reply to read shows a **comment icon** on its element and counts on the Comment button.
-- **Edit manually**, under a reply that changed the element's look, switches to Select with those elements selected, to fine-tune what the agent chose.
+- **Edit manually**, under a reply that changed the element's look, switches to Select with those elements selected, to fine-tune what the agent chose. A reply with **Copy instructions** doesn't have it: allow what was refused and ask again first.
 - **Mark as solved** (or Option+Enter) closes the thread.
 - **Stop** (beside send) cancels the job while the agent works.
 

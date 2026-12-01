@@ -524,10 +524,10 @@ describe("CommentWidget's Edit manually", () => {
     await act(async () => copy()?.click());
     expect(writeText).toHaveBeenCalledWith(request);
     expect(copy()?.textContent).toBe("Copied");
-    // Beside Edit manually, when there's both.
+    // Alone, even when the run changed the look: no Edit manually beside it.
     drawMessages([asked, { from: "agent", text: "Done.", at: "2", restyled: true, allow: request }]);
     // (Still "Copied" from the click a moment ago.)
-    expect([...container.querySelectorAll(".choices .choice")].map((b) => b.textContent)).toEqual(["Edit manually", "Copied"]);
+    expect([...container.querySelectorAll(".choices .choice")].map((b) => b.textContent)).toEqual(["Copied"]);
   });
 
   it("only the latest, and not on a question, a props list or a stopped job", () => {

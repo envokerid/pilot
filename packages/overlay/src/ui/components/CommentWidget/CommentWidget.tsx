@@ -787,9 +787,9 @@ export function CommentWidget({
                           ))}
                         </div>
                       ) : null}
-                      {/* The latest reply to a job that changed the look: adjust it by hand (not on a question, its answers are there, a props list, or Pilot's "Stopped"). And a reply whose run was refused something the designer can allow: the request for their agent, copied, never shown. */}
+                      {/* The latest reply to a job that changed the look: adjust it by hand (not on a question, its answers are there, a props list, or Pilot's "Stopped"). A reply whose run was refused something the designer can allow has only the request for their agent, copied, never shown: allowing it and asking again is the next step, not tweaking a run that couldn't do it all. */}
                       {(() => {
-                        const adjust = onAdjust && i === count - 1 && m.restyled && !m.choices?.length && !m.propList && !m.early && !m.stopped;
+                        const adjust = onAdjust && i === count - 1 && m.restyled && !m.allow && !m.choices?.length && !m.propList && !m.early && !m.stopped;
                         return adjust || m.allow ? (
                           <div class="choices">
                             {adjust && (

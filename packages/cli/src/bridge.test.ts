@@ -20,7 +20,10 @@ const changeSet = (id: string): ChangeSet => ({
 });
 
 /** A free port for one test, shared by its hub and agents. */
-let nextPort = 47000 + Math.floor(Math.random() * 2000);
+// Below 32768: Linux hands out 32768–60999 for outgoing connections (the tests' own fetches), so a port there may be
+// held when the hub listens (EADDRINUSE, CI 2026-12-02); macOS and Windows hand out 49152 and up, and Windows reserves
+// blocks there too (EACCES).
+let nextPort = 25000 + Math.floor(Math.random() * 2000);
 const cleanup: Array<() => Promise<void> | void> = [];
 afterEach(async () => {
   for (const fn of cleanup.splice(0).reverse()) await fn();

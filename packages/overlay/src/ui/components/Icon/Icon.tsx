@@ -1275,6 +1275,20 @@ export const ICONS = {
       </>
     ),
   },
+  // bg-size's custom (the owner's call, 2026-12-02): auto's icon, object-fit-none, in contrast-high.
+  "bg-size-custom": {
+    size: 12,
+    body: (
+      <>
+        <path opacity="0.2" d={ROUNDED_FRAME} stroke="var(--plt-color-contrast-high)" />
+        <path
+          d="M6.14645 1.85355C6.46143 1.53857 7 1.76165 7 2.20711V6.5C7 6.77614 6.77614 7 6.5 7H2.20711C1.76165 7 1.53857 6.46143 1.85355 6.14645L6.14645 1.85355Z"
+          fill="var(--plt-color-contrast-high)"
+        />
+        <circle cx="2" cy="2" r="1" fill="var(--plt-color-contrast-high)" />
+      </>
+    ),
+  },
   "object-fit-scale-down": fitted(<path d="M3 3H9V9H3V3Z" />),
   "object-fit-contain": fitted(<path d="M3 1H9V11H3V1Z" />),
   // object-position: top left and custom are designed; the others move top left's box.

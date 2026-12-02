@@ -17,13 +17,14 @@ const SIZE: PresetConfig = {
   placeholder: "50% auto",
   customLabel: "custom background-size",
   name: "size",
-  // object-fit's: cover and contain are theirs; auto, the image as it is, object-fit's none.
+  // object-fit's: cover and contain are theirs; auto, the image as it is, object-fit's none; custom, auto's in
+  // contrast-high (the owner's call, 2026-12-02).
   icons: {
     "": "layout-empty",
     auto: "object-fit-none",
     cover: "object-fit-cover",
     contain: "object-fit-contain",
-    custom: "object-custom",
+    custom: "bg-size-custom",
   },
 };
 

@@ -270,6 +270,14 @@ function parseOther(kind: NonLengthKind, negative: boolean, t: string): string |
       );
       return out.every((p) => p !== null) ? out.join(" ") : null;
     }
+    case "pair": {
+      // One or two parts, each auto, a length (a bare number is px) or a percentage, by spaces or Tailwind's `_`.
+      const parts = t.replace(/_/g, " ").trim().split(" ");
+      if (parts.length > 2) return null;
+      const length = lengthPattern(negative);
+      const out = parts.map((p) => (p === "auto" ? p : /^-?\d*\.?\d+$/.test(p) ? `${p}px` : length.test(p) || /^-?\d*\.?\d+%$/.test(p) ? p : null));
+      return out.every((p) => p !== null) ? out.join(" ") : null;
+    }
     case "percent": {
       // `50` and `50%` are 50%; a fraction of 1 written with a point (`0.5`,
       // `.25`, `1.0`) is that share, as CSS would read it. Within 0–100.
@@ -294,7 +302,8 @@ type NonLengthKind =
   | "marker"
   | "content"
   | "scale"
-  | "position";
+  | "position"
+  | "pair";
 
 const POSITION_KEYWORDS = ["top", "right", "bottom", "left", "center"];
 
@@ -419,6 +428,7 @@ function stepOther(
     case "marker":
     case "content":
     case "position":
+    case "pair":
       return null;
     case "scale": {
       // By hundredths of a factor (Shift: tenths), a percentage by whole percents; from empty, from 1.

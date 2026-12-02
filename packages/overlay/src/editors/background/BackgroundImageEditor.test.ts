@@ -11,17 +11,25 @@ let container: HTMLElement;
 let history: EditHistory;
 let declared: Record<string, string>;
 let changes: Array<[string, string]>;
+// The page's own CSS (what `declared` was at the first mount) and what Pilot set itself, as the dialog passes them.
+let page: Record<string, string> | null;
+let own: Set<string>;
 
 // The editor reads what the element declares from `declared` (the dialog's job), so this stands in for it.
 const mount = () =>
   act(() => {
+    page ??= { ...declared };
     render(
       h(backgroundImageEditor.component, {
         element,
         values: {},
         declared: { ...declared },
+        page,
+        own,
         onChange: (p: string, v: string, o?: { gesture?: object }) => {
           changes.push([p, v]);
+          if (v) own.add(p);
+          else own.delete(p);
           history.apply(element, p, v, o?.gesture);
           declared[p] = v;
           mount();
@@ -35,6 +43,8 @@ beforeEach(() => {
   history = new EditHistory();
   declared = {};
   changes = [];
+  page = null;
+  own = new Set();
   element = document.createElement("div");
   container = document.createElement("div");
   document.body.append(element, container);
@@ -63,11 +73,15 @@ const commit = (field: HTMLInputElement, text: string) => {
   });
 };
 
-const pickType = (name: string) => {
-  act(() => (panel()?.querySelector('[role="combobox"][aria-label="background image type"]') as HTMLButtonElement).click());
+const pick = (within: Element | null | undefined, label: string, name: string) => {
+  act(() => (within?.querySelector(`[role="combobox"][aria-label="${label}"]`) as HTMLButtonElement).click());
   const option = [...container.querySelectorAll('[role="option"]')].find((o) => o.querySelector(".label")?.firstChild?.textContent === name);
   act(() => (option as HTMLElement).click());
 };
+const pickType = (name: string) => pick(panel(), "background image type", name);
+const openChip = () => act(() => (container.querySelector(".layer-chip-open") as HTMLButtonElement).click());
+/** The dialog's rows (not the panel's). */
+const rows = () => container.querySelector(".background-image-editor");
 
 describe("background-image", () => {
   it("+ adds an image and opens its panel, for its url", () => {
@@ -183,6 +197,45 @@ describe("background-image", () => {
     expect(container.querySelector(".layer-add")).toBeNull();
     act(() => (container.querySelector(".layer-chip-remove") as HTMLButtonElement).click());
     expect(last()).toBe("");
+  });
+
+  it("a layer's own size writes the shorthand, and the longhands set on their own again after it", () => {
+    declared = { "background-image": 'url("a.jpg")', "background-color": "#0f172a", "background-repeat": "no-repeat" };
+    mount();
+    openChip();
+    pick(panel(), "size", "cover");
+    expect(changes).toEqual([
+      ["background", 'url("a.jpg") 0% 0% / cover'],
+      ["background-color", "#0f172a"],
+      ["background-repeat", "no-repeat"],
+    ]);
+    // The row set applies over the layer's: the panel says so, and its empty repeat shows the row's, dimmed.
+    expect(container.querySelector(".property-panel")?.textContent).toContain("The bg-repeat row applies to every layer, over this one's.");
+    expect(panel()?.querySelector('[role="combobox"][aria-label="repeat"]')?.textContent).toContain("no-repeat");
+  });
+
+  it("an image alone stays background-image: bg-color is left as it is", () => {
+    declared = { "background-color": "#0f172a" };
+    mount();
+    add();
+    commit(input("background image url"), "/hero.jpg");
+    expect(changes).toEqual([
+      ["background-image", 'url("")'],
+      ["background-image", 'url("/hero.jpg")'],
+    ]);
+  });
+
+  it("a row sets its longhand on its own, for every layer; the panels keep their own", () => {
+    declared = { background: 'url("a.jpg") center / cover' };
+    mount();
+    // The page's shorthand gives background-size: the layer's, not the row's.
+    expect(rows()?.querySelector('[role="combobox"][aria-label="bg-size"]')?.textContent).not.toContain("cover");
+    pick(rows(), "bg-size", "contain");
+    expect(last()).toBe("contain");
+    expect(changes.at(-1)).toEqual(["background-size", "contain"]);
+    openChip();
+    expect(panel()?.querySelector('[role="combobox"][aria-label="size"]')?.textContent).toContain("cover");
+    expect(panel()?.querySelector('[role="combobox"][aria-label="position"]')?.textContent).toContain("center");
   });
 
   it("is found by background-image, bg-image and Tailwind's background-image classes", () => {

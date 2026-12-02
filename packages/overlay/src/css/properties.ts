@@ -93,6 +93,9 @@ export interface CssPropertyInfo {
    *   four parts, each a side keyword (`top`, `left`, `center`…), a length
    *   (a bare number is px) or a percentage, separated by spaces, or by `_`
    *   as Tailwind writes them (`25%_75%`). Checked by the browser. Not stepped.
+   * - "pair": one or two parts, each `auto`, a length (a bare number is px)
+   *   or a percentage (background-size's `50% auto`), by spaces or `_`.
+   *   Checked by the browser. Not stepped.
    */
   kind?:
     | "length"
@@ -108,7 +111,8 @@ export interface CssPropertyInfo {
     | "marker"
     | "content"
     | "scale"
-    | "position";
+    | "position"
+    | "pair";
 }
 
 const SIZE_KEYWORDS = ["auto", "fit-content", "min-content", "max-content", "stretch"];
@@ -189,6 +193,15 @@ export const OBJECT_POSITION_VALUES = [
   "bottom",
   "bottom right",
 ] as const;
+
+/** background-size's presets, in menu order (custom takes a size: `50% auto`, `200px`). */
+export const BACKGROUND_SIZE_VALUES = ["auto", "cover", "contain"] as const;
+
+/** background-repeat's options, in menu order. */
+export const BACKGROUND_REPEAT_VALUES = ["repeat", "no-repeat", "repeat-x", "repeat-y", "space", "round"] as const;
+
+/** background-clip's options, in menu order. */
+export const BACKGROUND_CLIP_VALUES = ["border-box", "padding-box", "content-box", "text"] as const;
 
 /** isolation's options, in menu order. */
 export const ISOLATION_VALUES = ["auto", "isolate"] as const;
@@ -381,6 +394,15 @@ export const CSS_PROPERTIES: Record<string, CssPropertyInfo> = {
   visibility: { initial: "visible", keywords: [...VISIBILITY_VALUES], negative: false },
   "mask-image": { initial: "none", keywords: ["none"], negative: false },
   "background-image": { initial: "none", keywords: ["none"], negative: false },
+  "background-size": { initial: "auto", keywords: [...BACKGROUND_SIZE_VALUES], negative: false, kind: "pair" },
+  "background-position": {
+    initial: "0% 0%",
+    keywords: ["top", "right", "bottom", "left", "center"],
+    negative: true,
+    kind: "position",
+  },
+  "background-repeat": { initial: "repeat", keywords: [...BACKGROUND_REPEAT_VALUES], negative: false },
+  "background-clip": { initial: "border-box", keywords: [...BACKGROUND_CLIP_VALUES], negative: false },
   "box-shadow": { initial: "none", keywords: ["none"], negative: false },
   filter: { initial: "none", keywords: ["none"], negative: false },
   rotate: { initial: "none", keywords: ["none"], negative: true },

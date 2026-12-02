@@ -45,8 +45,8 @@ export const NEW_STOPS: Stop[] = [
   { color: "#ffffff", position: "" },
 ];
 
-/** What + adds: a linear gradient, top to bottom. */
-export const NEW_LAYER: BgLayer = { type: "linear-gradient", direction: "to bottom", angle: "", stops: NEW_STOPS };
+/** What + adds: an image, its url to type (the owner's call, 2026-12-02; a black to white gradient before). */
+export const NEW_LAYER: BgLayer = { type: "image", url: "" };
 
 /** A value as layers: null when nothing is set, `none` when it says so. */
 export function parseBackground(value: string): BgLayer[] | "none" | null {

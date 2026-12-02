@@ -70,13 +70,22 @@ const pickType = (name: string) => {
 };
 
 describe("background-image", () => {
-  it("+ adds a black to white gradient, top to bottom, and opens its panel, with a row per stop", () => {
+  it("+ adds an image and opens its panel, for its url", () => {
     mount();
     expect(chips()).toEqual([]);
     add();
-    expect(changes).toEqual([["background-image", "linear-gradient(to bottom, #000000, #ffffff)"]]);
-    expect(chips()).toEqual(["linear-gradient"]);
+    expect(changes).toEqual([["background-image", 'url("")']]);
+    expect(chips()).toEqual(["image"]);
     expect(panel()?.getAttribute("aria-label")).toBe("Background Image");
+    expect(input("background image url")).toBeTruthy();
+  });
+
+  it("a gradient starts black to white, top to bottom, with a row per stop", () => {
+    mount();
+    add();
+    pickType("linear-gradient");
+    expect(last()).toBe("linear-gradient(to bottom, #000000, #ffffff)");
+    expect(chips()).toEqual(["linear-gradient"]);
     expect(input("stop 1 position")).toBeTruthy();
     expect(input("stop 2 position")).toBeTruthy();
     // Two stops: neither can go.
@@ -122,6 +131,7 @@ describe("background-image", () => {
   it("a stop's color is a chip: its value without the #, and clicking it opens the color picker", () => {
     mount();
     add();
+    pickType("linear-gradient");
     const chip = panel()?.querySelector('button[aria-label="stop 1 color"]') as HTMLButtonElement;
     expect(chip.textContent).toBe("000000");
     expect(panel()?.querySelector("input[aria-label='stop 1 color']")).toBeNull();
@@ -139,6 +149,7 @@ describe("background-image", () => {
     try {
       mount();
       add();
+      pickType("linear-gradient");
       expect(input("stop 1 position").closest(".input-wrap")?.querySelector(".token-button") ?? null).toBeNull();
       act(() => button("Variables for stop 1 color").click());
       const names = [...container.querySelectorAll(".token-option .token-name")].map((e) => e.textContent);
@@ -155,7 +166,6 @@ describe("background-image", () => {
   it("an image is its url, typed bare or as url(…)", () => {
     mount();
     add();
-    pickType("image");
     expect(last()).toBe('url("")');
     expect(chips()).toEqual(["image"]);
     commit(input("background image url"), "url('/images/hero.jpg')");

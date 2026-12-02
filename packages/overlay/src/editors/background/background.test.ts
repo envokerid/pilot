@@ -89,8 +89,8 @@ describe("formatBackground", () => {
     expect(layerText({ type: "image", url: 'a"b.png' })).toBe('url("a\\"b.png")');
   });
 
-  it("writes a new layer as a black to white gradient, top to bottom", () => {
-    expect(layerText(NEW_LAYER)).toBe("linear-gradient(to bottom, #000000, #ffffff)");
+  it("writes a new layer as an image with no url yet", () => {
+    expect(layerText(NEW_LAYER)).toBe('url("")');
   });
 });
 

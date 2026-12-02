@@ -140,6 +140,14 @@ export interface WidthPick {
 const GAP = 8;
 /** How long a change (↑/↓, Enter, a pick) is looked at with the page's highlights hidden, when its editor clears the view (clearsView()), in ms. */
 export const CHANGE_SHOWN_MS = 1000;
+/** The shortest the dialog can be resized to: the search, a few rows and the footer. */
+export const MIN_HEIGHT = 200;
+/**
+ * The height the dialog was resized to (null: not resized, as tall as its
+ * rows, up to the window's), kept while the page is open: every selection's
+ * dialog opens that tall at most.
+ */
+const remembered: { maxHeight: number | null } = { maxHeight: null };
 
 /**
  * The dialog next to the selected element. It starts with only the search
@@ -484,13 +492,16 @@ export function PropertyDialog({
   // selection; selecting another element (or resizing the window) picks a
   // spot beside it again. Focus stays where it was (the search).
   const drag = useRef<{ x: number; y: number; from: { left: number; top: number } } | null>(null);
-  const [dragging, setDragging] = useState(false);
+  const [dragging, setDragging] = useState<"move" | "resize" | null>(null);
+  const capture = (e: PointerEvent) => {
+    e.preventDefault();
+    (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
+  };
   const onDragStart = (e: PointerEvent) => {
     if (e.button !== 0) return;
-    e.preventDefault();
+    capture(e);
     drag.current = { x: e.clientX, y: e.clientY, from: { left: left + scroll.x, top: top + scroll.y } };
-    (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
-    setDragging(true);
+    setDragging("move");
   };
   const onDragMove = (e: PointerEvent) => {
     const d = drag.current;
@@ -500,9 +511,27 @@ export function PropertyDialog({
     const shown = dialogPosition(moved, { width, height }, { width: vw, height: vh }, scroll);
     setSpot({ left: shown.left + scroll.x, top: shown.top + scroll.y });
   };
+  // Dragging the bottom edge sets how tall it gets (the DOM tree's way): its rows scroll beyond that. Its top stays
+  // where it is. Down to MIN_HEIGHT, and down to the window's bottom edge (less GAP); as tall as its rows still, when
+  // they're fewer. Kept for the next selections (`remembered`).
+  const resize = useRef<{ y: number; from: number } | null>(null);
+  const [maxHeight, setMaxHeight] = useState<number | null>(remembered.maxHeight);
+  const onResizeStart = (e: PointerEvent) => {
+    if (e.button !== 0) return;
+    capture(e);
+    resize.current = { y: e.clientY, from: height };
+    setDragging("resize");
+  };
+  const onResizeMove = (e: PointerEvent) => {
+    const r = resize.current;
+    if (!r) return;
+    const room = vh - GAP - top;
+    setMaxHeight((remembered.maxHeight = Math.round(Math.max(MIN_HEIGHT, Math.min(r.from + e.clientY - r.y, room)))));
+  };
   const onDragEnd = () => {
     drag.current = null;
-    setDragging(false);
+    resize.current = null;
+    setDragging(null);
   };
 
   return (
@@ -510,7 +539,8 @@ export function PropertyDialog({
       <div
         ref={ref}
         class="property-dialog surface"
-        style={{ left: px(left), top: px(top) }}
+        // Never taller than the window (PropertyDialog.css), nor than it was resized to.
+        style={{ left: px(left), top: px(top), maxHeight: maxHeight === null ? undefined : px(Math.min(maxHeight, vh - 2 * GAP)) }}
         role="dialog"
         aria-label="Edit properties"
         data-dragging={dragging || undefined}
@@ -626,6 +656,15 @@ export function PropertyDialog({
             </p>
           </div>
         )}
+        {/* The resize strip: 6px along the bottom edge (it adds no height). */}
+        <div
+          class="resize-handle"
+          aria-hidden="true"
+          onPointerDown={onResizeStart}
+          onPointerMove={onResizeMove}
+          onPointerUp={onDragEnd}
+          onPointerCancel={onDragEnd}
+        />
         {rowMenu && (
           <ContextMenu
             x={rowMenu.x}

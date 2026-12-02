@@ -94,7 +94,7 @@ Select an element and its **property dialog** opens beside it.
 - **Transition:** each transition is a chip (`opacity 300ms`); click it to pick what animates (or **custom** for any property, **none** for no transition) and its own duration, easing and delay. **+** adds one. The **duration**, **easing** and **delay** rows under the chips apply to every transition at once, over the chips' own (like Tailwind's `duration-300 ease-out`); a chip's footer says when they do. A bare number is milliseconds. **Easing** shows its curve: drag its two handles to make your own (**Shift** snaps a handle to the top or bottom line), or pick **spring** and set its bounce (the duration is how long it feels; the footer says when it really settles), or **custom** for anything else, your project's easing variables included.
 - **Copy and paste:** right-click a property's name for **Copy CSS**, **Copy properties** and **Paste properties** (onto the selected elements).
 - **Fields show what your CSS declares**, not computed values; hover a field to see what math or a variable comes to.
-- The dialog stays where it opened while you edit; drag it by the strip along its top edge.
+- The dialog stays where it opened while you edit; drag it by the strip along its top edge. Drag its bottom edge to make it shorter (its properties scroll); it stays that height for the next elements you select.
 
 ## Variables and tokens
 

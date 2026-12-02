@@ -75,15 +75,8 @@ export const LIST_ORDER: ReadonlyArray<{ group: string; entries: readonly ListEn
   },
   {
     group: "Appearance",
-    // bg-image's rows apply to every layer (placed for the owner to review, 2026-12-02); bg-clip clips the color too.
-    entries: [
-      "background-color",
-      { id: "background-image", rows: { "*": ["background-size", "background-position", "background-repeat"] } },
-      "background-clip",
-      "border",
-      "border-radius",
-      "opacity",
-    ],
+    // bg-clip after bg-image (placed for the owner to review, 2026-12-02): it clips the color too.
+    entries: ["background-color", "background-image", "background-clip", "border", "border-radius", "opacity"],
   },
   {
     // What's applied on top of how it looks.

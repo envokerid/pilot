@@ -80,8 +80,6 @@ const pick = (within: Element | null | undefined, label: string, name: string) =
 };
 const pickType = (name: string) => pick(panel(), "background image type", name);
 const openChip = () => act(() => (container.querySelector(".layer-chip-open") as HTMLButtonElement).click());
-/** The dialog's rows (not the panel's). */
-const rows = () => container.querySelector(".background-image-editor");
 
 describe("background-image", () => {
   it("+ adds an image and opens its panel, for its url", () => {
@@ -199,22 +197,24 @@ describe("background-image", () => {
     expect(last()).toBe("");
   });
 
-  it("a layer's own size writes the shorthand, and the longhands set on their own again after it", () => {
-    declared = { "background-image": 'url("a.jpg")', "background-color": "#0f172a", "background-repeat": "no-repeat" };
+  it("a layer's size is background-size: one value while every layer has the same; bg-color is left as it is", () => {
+    declared = { "background-image": 'url("a.jpg")', "background-color": "#0f172a" };
     mount();
     openChip();
     pick(panel(), "size", "cover");
-    expect(changes).toEqual([
-      ["background", 'url("a.jpg") 0% 0% / cover'],
-      ["background-color", "#0f172a"],
-      ["background-repeat", "no-repeat"],
-    ]);
-    // The row set applies over the layer's: the panel says so, and its empty repeat shows the row's, dimmed.
-    expect(container.querySelector(".property-panel")?.textContent).toContain("The bg-repeat row applies to every layer, over this one's.");
-    expect(panel()?.querySelector('[role="combobox"][aria-label="repeat"]')?.textContent).toContain("no-repeat");
+    expect(changes).toEqual([["background-size", "cover"]]);
   });
 
-  it("an image alone stays background-image: bg-color is left as it is", () => {
+  it("layers that differ write a list, an entry per layer, CSS's own value where one sets none", () => {
+    declared = { "background-image": 'url("a.jpg"), url("b.jpg")', "background-size": "cover" };
+    mount();
+    openChip();
+    pick(panel(), "repeat", "no-repeat");
+    // The size the page gives both stays as it is.
+    expect(changes).toEqual([["background-repeat", "no-repeat, repeat"]]);
+  });
+
+  it("an image alone stays background-image", () => {
     declared = { "background-color": "#0f172a" };
     mount();
     add();
@@ -225,21 +225,18 @@ describe("background-image", () => {
     ]);
   });
 
-  it("a row sets its longhand on its own, for every layer; the panels keep their own", () => {
-    declared = { background: 'url("a.jpg") center / cover' };
+  it("a page's shorthand reads into its layers' panels, and nothing outside them sets size, position or repeat", () => {
+    declared = { background: 'url("a.jpg") center / cover no-repeat var(--surface)' };
     mount();
-    // The page's shorthand gives background-size: the layer's, not the row's.
-    expect(rows()?.querySelector('[role="combobox"][aria-label="bg-size"]')?.textContent).not.toContain("cover");
-    pick(rows(), "bg-size", "contain");
-    expect(last()).toBe("contain");
-    expect(changes.at(-1)).toEqual(["background-size", "contain"]);
+    expect(container.querySelector('[aria-label="bg-size"]')).toBeNull();
     openChip();
     expect(panel()?.querySelector('[role="combobox"][aria-label="size"]')?.textContent).toContain("cover");
     expect(panel()?.querySelector('[role="combobox"][aria-label="position"]')?.textContent).toContain("center");
+    expect(panel()?.querySelector('[role="combobox"][aria-label="repeat"]')?.textContent).toContain("no-repeat");
   });
 
-  it("is found by background-image, bg-image and Tailwind's background-image classes", () => {
-    for (const q of ["background-image", "bg-image", "bg-linear", "bg-radial", "bg-gradient", "bg-none"]) {
+  it("is found by background-image, bg-image, its layers' longhands and Tailwind's classes for them", () => {
+    for (const q of ["background-image", "bg-image", "bg-linear", "bg-radial", "bg-gradient", "bg-none", "background-size", "bg-cover", "bg-center", "bg-no-repeat"]) {
       expect(matchEditors(q).map((e) => e.id), q).toContain("background-image");
     }
   });

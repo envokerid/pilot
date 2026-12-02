@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { asType, type BgLayer, fileName, formatBackground, impliedPositions, layerText, NEW_LAYER, parseBackground, withStop } from "./background.ts";
+import { asType, type BgLayer, fileName, formatBackground, impliedPositions, layerText, NEW_LAYER, parseBackground, placeStop, withStop } from "./background.ts";
 
 /** The layers of a value that has some (not none, not nothing). */
 const layersOf = (value: string): BgLayer[] => {
@@ -112,6 +112,39 @@ describe("helpers", () => {
 
   it("adds a stop as a copy of the last one, at the end", () => {
     expect(withStop([{ color: "red", position: "" }, { color: "blue", position: "80%" }]).at(-1)).toEqual({ color: "blue", position: "" });
+  });
+});
+
+describe("placeStop", () => {
+  const colors = (s: { color: string; position: string }[]) => s.map((x) => `${x.color} ${x.position}`.trim());
+  const list = () => [
+    { color: "a", position: "" },
+    { color: "b", position: "50%" },
+    { color: "c", position: "" },
+    { color: "d", position: "" },
+    { color: "e", position: "" },
+  ];
+  it("moves a stop typed out of order to where it falls, the empty ones staying the browser's", () => {
+    // c at 20%: before b (50%).
+    expect(colors(placeStop(list(), 2, "20%"))).toEqual(["a", "c 20%", "b 50%", "d", "e"]);
+    // d at 10%: before b, past c (left to the browser).
+    expect(colors(placeStop(list(), 3, "10%"))).toEqual(["a", "d 10%", "b 50%", "c", "e"]);
+    // b at 90%: c and d, left to the browser, follow it (between 90% and 100%): b stays.
+    expect(colors(placeStop(list(), 1, "90%"))).toEqual(["a", "b 90%", "c", "d", "e"]);
+    // Past the end, and before the start.
+    expect(colors(placeStop(list(), 1, "120%"))).toEqual(["a", "c", "d", "e", "b 120%"]);
+    expect(colors(placeStop(list(), 4, "-10%"))).toEqual(["e -10%", "a", "b 50%", "c", "d"]);
+  });
+  it("keeps a stop in its row where it fits, the first one at 30% included", () => {
+    expect(colors(placeStop(list(), 2, "60%"))).toEqual(["a", "b 50%", "c 60%", "d", "e"]);
+    expect(colors(placeStop(list(), 0, "30%"))).toEqual(["a 30%", "b 50%", "c", "d", "e"]);
+  });
+  it("moves only for a percentage, past only stops it can compare", () => {
+    expect(colors(placeStop(list(), 2, "20px"))).toEqual(["a", "b 50%", "c 20px", "d", "e"]);
+    expect(colors(placeStop(list(), 2, ""))).toEqual(["a", "b 50%", "c", "d", "e"]);
+    const mixed = [{ color: "a", position: "" }, { color: "b", position: "40px" }, { color: "c", position: "" }];
+    // b in px can't be told apart from c's 5%: c stays.
+    expect(colors(placeStop(mixed, 2, "5%"))).toEqual(["a", "b 40px", "c 5%"]);
   });
 });
 

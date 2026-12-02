@@ -25,6 +25,7 @@ import {
   layerText,
   NEW_LAYER,
   parseBackground,
+  placeStop,
   type Stop,
   urlText,
   withStop,
@@ -249,6 +250,11 @@ function LayerRows({
               // A gradient needs two: the × is off at two.
               removable={gradient.stops.length > 2}
               onChange={(next, gesture) => setStops(gradient.stops.map((s, j) => (j === i ? next : s)), gesture)}
+              // A position typed: the stop moves to where it falls (only if that changes anything).
+              onPlace={(position) => {
+                const next = placeStop(gradient.stops, i, position);
+                if (JSON.stringify(next) !== JSON.stringify(gradient.stops)) setStops(next);
+              }}
               onRemove={() => setStops(gradient.stops.filter((_, j) => j !== i))}
               onRevert={(gesture) => onRevert?.(PROPERTY, gesture)}
             />
@@ -291,6 +297,7 @@ function StopRow({
   placeholder,
   removable,
   onChange,
+  onPlace,
   onRemove,
   onRevert,
 }: {
@@ -300,6 +307,8 @@ function StopRow({
   placeholder: string;
   removable: boolean;
   onChange(stop: Stop, gesture?: object): void;
+  /** Its position typed: set, and the stop moved to where it falls (placeStop). Steps leave it in its row. */
+  onPlace(position: string): void;
   onRemove(): void;
   onRevert(gesture: object): void;
 }) {
@@ -314,7 +323,7 @@ function StopRow({
         onCommit={(text) => {
           const t = stopText(text);
           const next = t ? parseValue(STOP, t) : "";
-          if (next !== null && next !== stop.position) onChange({ ...stop, position: next });
+          if (next !== null) onPlace(next);
         }}
         onStep={(delta, text, gesture) => {
           const from = text || (placeholder === "auto" ? "0%" : placeholder);

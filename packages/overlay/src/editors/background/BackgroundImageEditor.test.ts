@@ -95,6 +95,15 @@ describe("background-image", () => {
     expect(last()).toBe("linear-gradient(to right, red, blue 90%)");
   });
 
+  it("a position typed out of order moves its stop to where it falls", () => {
+    declared["background-image"] = "linear-gradient(to right, red, green 50%, blue, white)";
+    mount();
+    act(() => (container.querySelector(".layer-chip-open") as HTMLButtonElement).click());
+    commit(input("stop 3 position"), "20");
+    expect(last()).toBe("linear-gradient(to right, red, blue 20%, green 50%, white)");
+    expect(input("stop 2 position").value).toBe("20%");
+  });
+
   it("a stop's color is a chip: its value without the #, and clicking it opens the color picker", () => {
     mount();
     add();

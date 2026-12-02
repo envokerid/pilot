@@ -182,6 +182,31 @@ export function withStop(stops: Stop[]): Stop[] {
 }
 
 /**
+ * The stops with stop `index` at `position`, moved to where it now falls (the owner's ask: typed out of order, a
+ * stop takes its place): before the first other stop that sits further along, where the others sit with it in
+ * place (their positions, or where the browser puts them, impliedPositions()), else last. Only a percentage
+ * moves it, past only the stops placed in percentages: a length or a variable can't be told apart from them
+ * without the gradient's size, and an empty position is the browser's.
+ */
+export function placeStop(stops: Stop[], index: number, position: string): Stop[] {
+  const stop = { ...(stops[index] as Stop), position };
+  const placed = stops.map((s, i) => (i === index ? stop : s));
+  const at = percentOf(position);
+  if (at === null) return placed;
+  const where = impliedPositions(placed).map((implied, i) => percentOf(placed[i]?.position || implied));
+  const others = placed.filter((_, i) => i !== index);
+  const otherAt = where.filter((_, i) => i !== index);
+  const to = otherAt.findIndex((p) => p !== null && p > at);
+  others.splice(to < 0 ? others.length : to, 0, stop);
+  return others;
+}
+
+function percentOf(position: string): number | null {
+  const m = /^(-?\d*\.?\d+)%$/.exec(position.trim());
+  return m ? Number(m[1]) : null;
+}
+
+/**
  * Where the browser puts the stops that have no position, as percentages (their fields' placeholders): the first
  * at 0%, the last at 100%, the ones between two placed stops spread evenly between them. "" where it can't say
  * (a neighbour placed in px, or by a variable), and for the stops that have a position.

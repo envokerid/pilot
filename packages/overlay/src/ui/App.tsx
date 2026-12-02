@@ -40,6 +40,7 @@ import { loadSelection, saveSelection } from "./selectionKeep.ts";
 import { loadSpot, saveSpot, type ToolbarSpot } from "./toolbarSpot.ts";
 import { useViewportWidth } from "./useViewportWidth.ts";
 import { playSound } from "../sounds/output.ts";
+import { watchCues } from "../sounds/cues.ts";
 
 interface AppProps {
   /** Pilot's Shadow DOM host, so the picker can ignore events from Pilot's own UI. */
@@ -276,6 +277,9 @@ export function App({ host, dev, nameAttributes, history, session, onReattach, o
   const [bursts, setBursts] = useState<{ key: number; from: DOMRect }[]>([]);
   const burstKey = useRef(0);
   useEffect(() => session?.subscribe(() => setSessionTick((n) => n + 1)), [session]);
+  // The agent wrote in a thread (the reply sound's moment, sounds on or not): the Comment button's icon wiggles.
+  const [commentNudge, setCommentNudge] = useState(0);
+  useEffect(() => (session ? watchCues(session, (cue) => cue === "reply" && setCommentNudge((n) => n + 1)) : undefined), [session]);
   useEffect(() => history.subscribe(() => setSessionTick((n) => n + 1)), [history]);
   // Pilot runs for this site (`npx usepilot`): Send and comments go to the agent. Without it, both
   // say so (the toolbar's red pills, PilotSession.stuck): there's no other way to hand changes over.
@@ -938,6 +942,7 @@ export function App({ host, dev, nameAttributes, history, session, onReattach, o
         tool={tool}
         onTool={onTool}
         attention={session?.attention.length ?? 0}
+        nudge={commentNudge}
         canSend={sendCount > 0}
         sendCount={sendCount}
         onSend={sendChanges}

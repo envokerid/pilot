@@ -66,18 +66,26 @@ export function cueFor(before: CueState, after: CueState, replied: Set<string>):
 const GAP_MS = 600;
 
 /**
- * Plays the session's sounds while `enabled()` (Pilot running, hidden or not: not after Quit). What was there
- * when it starts (after a reload: the jobs and threads restored) makes no sound. Returns the stop.
+ * Calls `on` with the cue of each change of the session (cueFor), from now on: what was there when it starts
+ * (after a reload: the jobs and threads restored) is no cue. The sounds, and the Comment button's icon (the
+ * toolbar nudges it on a reply, sounds on or not). Returns the stop.
  */
-export function playCues(session: PilotSession, play: (name: Cue) => void, enabled: () => boolean): () => void {
+export function watchCues(session: PilotSession, on: (cue: Cue) => void): () => void {
   let state = cueState(session);
   const replied = new Set<string>();
-  let last: { name: Cue; at: number } | null = null;
   return session.subscribe(() => {
     const next = cueState(session);
     const cue = cueFor(state, next, replied);
     state = next;
-    if (!cue || !enabled()) return;
+    if (cue) on(cue);
+  });
+}
+
+/** Plays the session's sounds while `enabled()` (Pilot running, hidden or not: not after Quit). Returns the stop. */
+export function playCues(session: PilotSession, play: (name: Cue) => void, enabled: () => boolean): () => void {
+  let last: { name: Cue; at: number } | null = null;
+  return watchCues(session, (cue) => {
+    if (!enabled()) return;
     const now = Date.now();
     if (last && now - last.at < GAP_MS && RANK[cue] <= RANK[last.name]) return;
     last = { name: cue, at: now };

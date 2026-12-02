@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { CommentThread, JobRecord, Stuck } from "../bridge/session.ts";
-import { cueFor, cueState } from "./cues.ts";
+import type { CommentThread, JobRecord, PilotSession, Stuck } from "../bridge/session.ts";
+import { cueFor, cueState, watchCues } from "./cues.ts";
 
 const job = (id: string, extra: Partial<JobRecord> = {}): JobRecord =>
   ({ id, status: "working", createdAt: "", changeSet: {} as JobRecord["changeSet"], ...extra }) as JobRecord;
@@ -50,5 +50,42 @@ describe("cueFor", () => {
     const failed = [thread("t", [...(before[0] as CommentThread).messages, { from: "agent", text: "Couldn't run", at: "2", replyTo: "a" }])];
     const error = { title: "", detail: "" } as JobRecord["error"];
     expect(cueFor(state([job("a")], before), state([job("a", { status: "done", error })], failed), new Set())).toBeNull();
+  });
+});
+
+describe("watchCues", () => {
+  // A session that changes when told: its jobs, threads and stuck, and its listeners.
+  const fakeSession = (jobs: JobRecord[], threads: CommentThread[]) => {
+    const listeners = new Set<() => void>();
+    const session = {
+      jobs,
+      threads,
+      stuck: null as Stuck | null,
+      subscribe: (listener: () => void) => {
+        listeners.add(listener);
+        return () => listeners.delete(listener);
+      },
+    };
+    const change = (next: Partial<typeof session>) => {
+      Object.assign(session, next);
+      for (const listener of listeners) listener();
+    };
+    return { session: session as unknown as PilotSession, change };
+  };
+
+  it("says each change's cue from now on, not what was there when it started, until stopped", () => {
+    const asked = [thread("t", [{ from: "designer", text: "x", at: "1", jobId: "a" }])];
+    const earlier = [thread("u", [{ from: "agent", text: "Restored.", at: "0", replyTo: "z" }])];
+    const { session, change } = fakeSession([job("a")], [...earlier, ...asked]);
+    const cues: string[] = [];
+    const stop = watchCues(session, (cue) => cues.push(cue));
+    change({ jobs: [job("a")] });
+    expect(cues).toEqual([]);
+    const answered = thread("t", [...(asked[0] as CommentThread).messages, { from: "agent", text: "Which one?", at: "2", replyTo: "a" }]);
+    change({ jobs: [job("a", { status: "done" })], threads: [...earlier, answered] });
+    expect(cues).toEqual(["reply"]);
+    stop();
+    change({ jobs: [job("a", { status: "done" }), job("b")] });
+    expect(cues).toEqual(["reply"]);
   });
 });

@@ -307,13 +307,16 @@ function StopRow({
   placeholder: string;
   removable: boolean;
   onChange(stop: Stop, gesture?: object): void;
-  /** Its position typed: set, and the stop moved to where it falls (placeStop). Steps leave it in its row. */
+  /** Its position typed, or stepped and the field left: set, and the stop moved to where it falls (placeStop). */
   onPlace(position: string): void;
   onRemove(): void;
   onRevert(gesture: object): void;
 }) {
   // Its opacity too: the swatch is over the checkerboard.
   const shown = shownColor(element, stop.color, "");
+  // Stepped (↑/↓, the wheel) since the field was focused: the stop takes its place when the field is left, not
+  // while it steps (its row would jump away under the arrows). A typed value places it as it's committed.
+  const stepped = useRef(false);
   return (
     <PropertyRow label={index === 0 ? "stops" : ""} class="stop-row">
       <PropertyInputText
@@ -323,12 +326,20 @@ function StopRow({
         onCommit={(text) => {
           const t = stopText(text);
           const next = t ? parseValue(STOP, t) : "";
+          stepped.current = false;
           if (next !== null) onPlace(next);
+        }}
+        onBlur={() => {
+          if (!stepped.current) return;
+          stepped.current = false;
+          onPlace(stop.position);
         }}
         onStep={(delta, text, gesture) => {
           const from = text || (placeholder === "auto" ? "0%" : placeholder);
           const next = stepField(STOP, stopText(from), delta, "0%");
-          if (next) onChange({ ...stop, position: next }, gesture);
+          if (!next) return;
+          stepped.current = true;
+          onChange({ ...stop, position: next }, gesture);
         }}
       />
       <ColorChip

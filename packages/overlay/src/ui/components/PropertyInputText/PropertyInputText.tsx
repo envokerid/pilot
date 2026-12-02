@@ -47,6 +47,8 @@ interface PropertyInputTextProps {
   onTab?(direction: 1 | -1): void;
   /** The field got focus. */
   onFocus?(): void;
+  /** The field lost focus, after committing what was typed (e.g. a gradient's stop takes its place once stepped). */
+  onBlur?(): void;
   /**
    * Adds a drag handle (ScrubHandle) at the field's right edge: dragging it
    * up or down changes the value. Called on every change of the drag with
@@ -116,6 +118,7 @@ export function PropertyInputText({
   onSubmit,
   onTab,
   onFocus,
+  onBlur,
   mirror,
   onDraft,
   onScrub,
@@ -425,6 +428,7 @@ export function PropertyInputText({
         if (skipBlurCommit.current) skipBlurCommit.current = false;
         else commit();
         setDraft(null);
+        onBlur?.();
       }}
       onKeyDown={onKeyDown}
     />);

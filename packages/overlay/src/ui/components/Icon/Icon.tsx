@@ -971,9 +971,9 @@ export const ICONS = {
     body: (
       <>
         <circle cx="6" cy="6" r="5.5" stroke="var(--plt-color-contrast-high)" stroke-opacity="0.2" />
-        {/* The tick in the accent, pointing down: to bottom, an angle's default (180deg). The owner's calls, 2026-12-02;
-            it was as dim as the circle, at the top. */}
-        <path d="M6 8V9.5" stroke="var(--plt-color-accent)" stroke-linecap="round" />
+        {/* The tick in the accent, always at the top, whatever the angle (the owner's calls, 2026-12-02; it was as dim
+            as the circle, then pointed down, to bottom). */}
+        <path d="M6 4V2.5" stroke="var(--plt-color-accent)" stroke-linecap="round" />
       </>
     ),
   },

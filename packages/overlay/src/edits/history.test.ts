@@ -234,6 +234,17 @@ describe("the preview's rules", () => {
     expect(h.valueOf(el, "padding-right", 1000)).toBe("20px");
   });
 
+  it("a longhand Pilot's shorthand leaves out reads as nothing set, not `initial`", async () => {
+    const { implicitReset } = await import("./history.ts");
+    // What the browser reads out of `background: linear-gradient(…) #0f172a` for background-clip.
+    expect(implicitReset("linear-gradient(#000, #fff) rgb(15, 23, 42)", "initial")).toBe(true);
+    expect(implicitReset("url(a), url(b)", "initial, initial")).toBe(true);
+    // Written, it's a value.
+    expect(implicitReset("initial", "initial")).toBe(false);
+    expect(implicitReset("url(a) initial", "initial")).toBe(false);
+    expect(implicitReset("url(a) content-box", "content-box")).toBe(false);
+  });
+
   it("clearing a side after a shorthand: the side falls back to the page's value (revert-layer)", () => {
     const h = recording();
     h.apply(el, "padding", "12px");

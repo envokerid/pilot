@@ -672,12 +672,27 @@ function sets(entry: Entry, property: string): boolean {
   return entry.property === property || longhandsOf(entry.property).includes(property);
 }
 
-/** `property`'s value in a change: the value itself, or a longhand read out of a shorthand. "" for none. */
+/**
+ * `property`'s value in a change: the value itself, or a longhand read out of a shorthand. "" for none, and for a
+ * longhand the shorthand leaves out (implicitReset()).
+ */
 function valueIn(entry: Entry, property: string): string {
   if (entry.property === property || entry.value === "") return entry.value;
   const style = document.createElement("div").style;
   style.setProperty(entry.property, entry.value);
-  return style.getPropertyValue(property);
+  const value = style.getPropertyValue(property);
+  return implicitReset(entry.value, value) ? "" : value;
+}
+
+/**
+ * Whether a longhand's value, read out of a shorthand's, is only the shorthand's implicit reset: `initial` (an
+ * entry per layer, `initial, initial`) that the shorthand doesn't write. The browser reads background-clip as
+ * `initial` out of `background: linear-gradient(…) #0f172a`; the field shows nothing set, as for the page's own
+ * shorthands (dom/declared.ts, isImplicitReset).
+ */
+export function implicitReset(shorthand: string, longhand: string): boolean {
+  const parts = longhand.split(",").map((p) => p.trim().toLowerCase());
+  return parts.every((p) => p === "initial") && !/\binitial\b/i.test(shorthand);
 }
 
 // A change to a shorthand replaces Pilot's earlier changes to its longhands (css/longhands.ts).

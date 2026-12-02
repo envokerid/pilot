@@ -26,7 +26,7 @@ interface ColorChipProps {
   onRevert(gesture: object): void;
   /** × takes it off. */
   onRemove(): void;
-  /** The × is off (a gradient keeps two stops). */
+  /** No × (a gradient keeps two stops): hidden, not dimmed (the owner's call), the value taking its room. */
   noRemove?: boolean;
   /** The ×'s accessible name, e.g. "Remove color stop 1". */
   removeLabel: string;
@@ -107,7 +107,7 @@ export function ColorChip({ color, shown, computed, label, property, onPick, onR
   };
 
   return (
-    <div class="color-chip field-box" ref={box} data-open={picking || offered ? "" : undefined} data-tokens-open={offered ? "" : undefined}>
+    <div class="color-chip field-box" ref={box} data-no-remove={noRemove ? "" : undefined} data-open={picking || offered ? "" : undefined} data-tokens-open={offered ? "" : undefined}>
       <Tooltip text={picking ? "" : bareToken(parts.color)} aside={opacity} block>
         <button
           type="button"
@@ -139,9 +139,11 @@ export function ColorChip({ color, shown, computed, label, property, onPick, onR
           <Icon name="variable" />
         </button>
       )}
-      <button type="button" class="color-chip-remove" aria-label={removeLabel} disabled={noRemove} onClick={onRemove}>
-        <Icon name="close-small" />
-      </button>
+      {!noRemove && (
+        <button type="button" class="color-chip-remove" aria-label={removeLabel} onClick={onRemove}>
+          <Icon name="close-small" />
+        </button>
+      )}
       {offered && box.current && (
         <TokenMenu
           tokens={offered}

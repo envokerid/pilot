@@ -80,7 +80,7 @@ describe("background-image", () => {
     expect(input("stop 1 position")).toBeTruthy();
     expect(input("stop 2 position")).toBeTruthy();
     // Two stops: neither can go.
-    expect(button("Remove color stop 1").disabled).toBe(true);
+    expect(button("Remove color stop 1")).toBeNull();
   });
 
   it("the stops' + adds a copy of the last; × takes one off; a position goes after its color", () => {

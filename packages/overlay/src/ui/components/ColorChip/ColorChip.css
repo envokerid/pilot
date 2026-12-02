@@ -91,15 +91,14 @@
     color: var(--plt-color-contrast-high);
     cursor: pointer;
 
-    &:hover:not(:disabled) .icon {
+    &:hover .icon {
       opacity: 0.7;
     }
+  }
 
-    /* Off (two stops left): dimmed. */
-    &:disabled {
-      color: var(--plt-color-contrast-lower);
-      cursor: default;
-    }
+  /* No × (two stops left): the value and the variables button 6px from the right edge, as from the left. */
+  :scope[data-no-remove] {
+    padding-right: 6px;
   }
 
   .color-chip-open:focus-visible,

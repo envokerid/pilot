@@ -88,12 +88,16 @@ function BackgroundImageEditor(props: PropertyEditorProps) {
   const layers = list.filter((l): l is BgEntry => l !== "none");
   const [open, setOpen] = useState<number | null>(null);
 
-  // Every write is the layers whole: each longhand that changes, as one undo step per gesture.
+  // Layers read from a `background` shorthand (one with a var(), which the browser doesn't take apart): the
+  // longhands are written whole over it, so what a layer clears doesn't fall back to the shorthand's.
+  const overShorthand = !declaredOf(props, IMAGE).trim() && !!declaredOf(props, SHORTHAND).trim();
+  // Every write is the layers whole: each longhand that changes (all of them over a shorthand), as one undo step
+  // per gesture.
   const write = (next: BgEntry[] | "none", gesture: object = {}) => {
     const before = writeLayers(entries);
-    const after = writeLayers(next);
+    const after = writeLayers(next, { whole: overShorthand });
     for (const [property, value] of Object.entries(after)) {
-      if (value !== before[property]) props.onChange(property, value, { gesture });
+      if (overShorthand || value !== before[property]) props.onChange(property, value, { gesture });
     }
   };
   const add = () => {

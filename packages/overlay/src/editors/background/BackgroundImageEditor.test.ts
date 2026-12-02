@@ -235,6 +235,18 @@ describe("background-image", () => {
     expect(panel()?.querySelector('[role="combobox"][aria-label="repeat"]')?.textContent).toContain("no-repeat");
   });
 
+  it("over the page's shorthand, the layers are written whole: × on the last writes none", () => {
+    declared = { background: 'url("a.jpg") center / cover var(--surface)' };
+    mount();
+    act(() => (container.querySelector(".layer-chip-remove") as HTMLButtonElement).click());
+    expect(changes).toEqual([
+      ["background-image", "none"],
+      ["background-size", "auto"],
+      ["background-position", "0% 0%"],
+      ["background-repeat", "repeat"],
+    ]);
+  });
+
   it("is found by background-image, bg-image, its layers' longhands and Tailwind's classes for them", () => {
     for (const q of ["background-image", "bg-image", "bg-linear", "bg-radial", "bg-gradient", "bg-none", "background-size", "bg-cover", "bg-center", "bg-no-repeat"]) {
       expect(matchEditors(q).map((e) => e.id), q).toContain("background-image");

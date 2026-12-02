@@ -59,6 +59,18 @@ describe("writeLayers", () => {
   });
 });
 
+describe("writeLayers, whole", () => {
+  it("writes CSS's own value where no layer sets one, and none for no layers", () => {
+    expect(writeLayers([{ ...entryOf(a), size: "cover" }], { whole: true })).toEqual({
+      "background-image": 'url("a.jpg")',
+      "background-size": "cover",
+      "background-position": "0% 0%",
+      "background-repeat": "repeat",
+    });
+    expect(writeLayers([], { whole: true })["background-image"]).toBe("none");
+  });
+});
+
 describe("presetPosition", () => {
   it("names the browser's keyword pairs as the presets do", () => {
     expect(presetPosition("center center")).toBe("center");

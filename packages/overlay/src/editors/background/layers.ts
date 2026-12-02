@@ -87,16 +87,21 @@ export function readLayers(declared: (property: string) => string): BgEntry[] | 
 
 /**
  * The longhands' values for these layers: background-image's list, and each option as one value when every layer
- * has the same, else a list with CSS's own value where a layer sets none. "" for an option no layer sets.
+ * has the same, else a list with CSS's own value where a layer sets none. "" for an option no layer sets, or,
+ * `whole` (written over the page's shorthand, which "" would leave applying), CSS's own value, and `none` for no
+ * layers left.
  */
-export function writeLayers(entries: BgEntry[] | "none"): Record<string, string> {
-  if (entries === "none") return { [IMAGE]: "none", ...Object.fromEntries(LONGHANDS.map((p) => [p, ""])) };
+export function writeLayers(entries: BgEntry[] | "none", { whole = false } = {}): Record<string, string> {
+  const unset = (option: LayerOption) => (whole ? OPTIONS[option].initial : "");
+  if (entries === "none" || (whole && !entries.length)) {
+    return { [IMAGE]: "none", ...Object.fromEntries(OPTION_NAMES.map((o) => [OPTIONS[o].property, unset(o)])) };
+  }
   const out: Record<string, string> = { [IMAGE]: formatBackground(entries.map((e) => e.image)) };
   for (const option of OPTION_NAMES) {
     const values = entries.map((e) => e[option]);
     const { property, initial } = OPTIONS[option];
     out[property] = values.every((v) => !v)
-      ? ""
+      ? unset(option)
       : values.every((v) => v === values[0])
         ? (values[0] as string)
         : values.map((v) => v || initial).join(", ");

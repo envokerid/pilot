@@ -1,8 +1,12 @@
-import { useRef, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import { joinColor, splitColor } from "../../../css/colors.ts";
 import { bareToken } from "../../../css/values.ts";
+import { allTokens, type Token } from "../../../dom/tokens.ts";
 import { ColorPicker, pickerPlace } from "../ColorPicker/ColorPicker.tsx";
 import { Icon } from "../Icon/Icon.tsx";
+import { soleVariable } from "../PropertyInputText/PropertyInputText.tsx";
+import { TokenMenu } from "../TokenMenu/TokenMenu.tsx";
+import { matchTokens, tokensFor } from "../TokenMenu/tokens.ts";
 import { Tooltip } from "../Tooltip/Tooltip.tsx";
 
 interface ColorChipProps {
@@ -14,7 +18,7 @@ interface ColorChipProps {
   computed: string;
   /** Accessible name, e.g. "stop 1 color". */
   label: string;
-  /** The property its picker's color variables are for (`color`). */
+  /** The property its color variables are for (`color`): the chip's variables button and its picker's value field. */
   property: string;
   /** A color picked: as one undo step per `gesture` (a drag in the picker). */
   onPick(color: string, gesture?: object): void;
@@ -39,15 +43,71 @@ export function chipText(color: string): string {
  * LayerList's, with the color's swatch over the checkerboard and its value (a hex without its #, a variable by
  * its name), and × to take it off, as a layer's. Clicking it opens the color picker beside the panel (the
  * opacity is set there); clicked again, it closes. Hovered, its whole value in a tooltip (the chip cuts it),
- * the opacity dimmed after it below 100%.
+ * the opacity dimmed after it below 100%. A variables button before the × (a field's, PropertyInputText's: showing
+ * while the chip is hovered) lists the page's color variables (TokenMenu): picked, the color is `var(--name)`, its
+ * opacity kept; ↑/↓, Enter and Esc work the list from the button.
  */
 export function ColorChip({ color, shown, computed, label, property, onPick, onRevert, onRemove, noRemove = false, removeLabel }: ColorChipProps) {
   const [picking, setPicking] = useState(false);
   const ref = useRef<HTMLButtonElement>(null);
   const parts = splitColor(color);
   const opacity = parts.opacity !== null && parts.opacity < 100 ? `${parts.opacity}%` : undefined;
+
+  // The variables list: the page's tokens read when it opens; the row highlighted (-1 none), the chip's variable at first.
+  const tokens = tokensFor(property);
+  const box = useRef<HTMLDivElement>(null);
+  const [offered, setOffered] = useState<Token[] | null>(null);
+  const [any, setAny] = useState(false);
+  const [active, setActive] = useState(-1);
+  const current = soleVariable(parts.color) ?? undefined;
+  const openMenu = () => {
+    if (!tokens) return;
+    const all = allTokens();
+    const list = matchTokens(all, tokens.kinds, "", tokens.property);
+    setPicking(false);
+    setAny(all.some((t) => tokens.kinds.includes(t.kind)));
+    setActive(current ? list.findIndex((t) => t.name === current) : -1);
+    setOffered(list);
+  };
+  const closeMenu = () => setOffered(null);
+  const pickToken = (token: Token) => {
+    closeMenu();
+    if (token.name !== current) onPick(joinColor(`var(${token.name})`, parts.opacity));
+  };
+  // A click outside the chip and its list closes the list (in the page or in Pilot's own UI).
+  useEffect(() => {
+    if (!offered) return;
+    const root = box.current?.getRootNode();
+    const onDown = (e: Event) => {
+      const path = e.composedPath();
+      if (path.some((el) => el instanceof Element && (el === box.current || el.classList.contains("token-menu")))) return;
+      closeMenu();
+    };
+    document.addEventListener("pointerdown", onDown, true);
+    if (root instanceof ShadowRoot) root.addEventListener("pointerdown", onDown, true);
+    return () => {
+      document.removeEventListener("pointerdown", onDown, true);
+      if (root instanceof ShadowRoot) root.removeEventListener("pointerdown", onDown, true);
+    };
+  }, [!!offered]);
+  const onMenuKey = (e: KeyboardEvent) => {
+    if (!offered) return;
+    if ((e.key === "ArrowDown" || e.key === "ArrowUp") && offered.length) {
+      e.preventDefault();
+      const down = e.key === "ArrowDown";
+      setActive((i) => (i < 0 ? (down ? 0 : offered.length - 1) : (i + (down ? 1 : -1) + offered.length) % offered.length));
+    } else if (e.key === "Enter" && offered[active]) {
+      e.preventDefault();
+      pickToken(offered[active] as Token);
+    } else if (e.key === "Escape") {
+      e.preventDefault();
+      e.stopPropagation();
+      closeMenu();
+    }
+  };
+
   return (
-    <div class="color-chip field-box" data-open={picking || undefined}>
+    <div class="color-chip field-box" ref={box} data-open={picking || offered ? "" : undefined} data-tokens-open={offered ? "" : undefined}>
       <Tooltip text={picking ? "" : bareToken(parts.color)} aside={opacity} block>
         <button
           type="button"
@@ -57,15 +117,43 @@ export function ColorChip({ color, shown, computed, label, property, onPick, onR
           aria-expanded={picking}
           // Keep focus where it is while clicking.
           onMouseDown={(e) => e.preventDefault()}
-          onClick={() => setPicking(!picking)}
+          onClick={() => {
+            closeMenu();
+            setPicking(!picking);
+          }}
         >
           <span class="color-chip-swatch color-preview" style={{ "--_color": shown || "transparent" }} />
           <span class="color-chip-text">{chipText(color)}</span>
         </button>
       </Tooltip>
+      {tokens && (
+        <button
+          type="button"
+          class="color-chip-token"
+          aria-label={`Variables for ${label}`}
+          aria-expanded={!!offered}
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => (offered ? closeMenu() : openMenu())}
+          onKeyDown={onMenuKey}
+        >
+          <Icon name="variable" />
+        </button>
+      )}
       <button type="button" class="color-chip-remove" aria-label={removeLabel} disabled={noRemove} onClick={onRemove}>
         <Icon name="close-small" />
       </button>
+      {offered && box.current && (
+        <TokenMenu
+          tokens={offered}
+          any={any}
+          active={active}
+          current={current}
+          anchor={box.current.getBoundingClientRect()}
+          onActive={setActive}
+          onPick={pickToken}
+          onClose={closeMenu}
+        />
+      )}
       {picking && (
         <ColorPicker
           property={property}

@@ -51,6 +51,32 @@
     font-variant-numeric: tabular-nums;
   }
 
+  /* The variables button: a field's (PropertyInputText.css), an 8px icon in a 16px target, showing while the chip
+     is hovered, focused or its list open (the value cut shorter then), lit while the list is open. */
+  .color-chip-token {
+    all: unset;
+    box-sizing: border-box;
+    flex: none;
+    display: none;
+    place-items: center;
+    width: 16px;
+    height: 16px;
+    color: var(--plt-color-contrast-low);
+    cursor: pointer;
+
+    &:hover {
+      color: var(--plt-color-contrast-high);
+    }
+  }
+
+  :scope:is(:hover, :focus-within, [data-tokens-open]) .color-chip-token {
+    display: grid;
+  }
+
+  :scope[data-tokens-open] .color-chip-token {
+    color: var(--plt-color-accent);
+  }
+
   /* The ×: LayerList's. */
   .color-chip-remove {
     all: unset;
@@ -77,6 +103,7 @@
   }
 
   .color-chip-open:focus-visible,
+  .color-chip-token:focus-visible,
   .color-chip-remove:focus-visible {
     outline: 2px solid var(--plt-color-accent);
     outline-offset: -2px;

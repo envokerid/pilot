@@ -108,6 +108,26 @@ describe("background-image", () => {
     expect(input("stop 2 position").placeholder).toBe("100%");
   });
 
+  it("a stop's color takes the page's variables from its chip; its position doesn't offer them", () => {
+    const style = document.createElement("style");
+    style.textContent = ":root { --space-4: 16px; --color-accent: #1cf69e; }";
+    document.head.append(style);
+    try {
+      mount();
+      add();
+      expect(input("stop 1 position").closest(".input-wrap")?.querySelector(".token-button") ?? null).toBeNull();
+      act(() => button("Variables for stop 1 color").click());
+      const names = [...container.querySelectorAll(".token-option .token-name")].map((e) => e.textContent);
+      expect(names).toEqual(["--color-accent"]);
+      act(() => (container.querySelector(".token-option") as HTMLElement).click());
+      expect(last()).toBe("linear-gradient(to bottom, var(--color-accent), #ffffff)");
+      expect(container.querySelector(".token-menu")).toBeNull();
+      expect(button("stop 1 color").textContent).toBe("--color-accent");
+    } finally {
+      style.remove();
+    }
+  });
+
   it("an image is its url, typed bare or as url(…)", () => {
     mount();
     add();

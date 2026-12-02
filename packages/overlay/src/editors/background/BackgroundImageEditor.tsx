@@ -5,7 +5,6 @@ import { LayerList } from "../../ui/components/LayerList/LayerList.tsx";
 import { PropertyInputText } from "../../ui/components/PropertyInputText/PropertyInputText.tsx";
 import { PropertyRow } from "../../ui/components/PropertyRow/PropertyRow.tsx";
 import { PropertySelect } from "../../ui/components/PropertySelect/PropertySelect.tsx";
-import { tokensFor } from "../../ui/components/TokenMenu/tokens.ts";
 import { ColorChip } from "../../ui/components/ColorChip/ColorChip.tsx";
 import { shownColor } from "../color/shownColor.ts";
 import { declaredOf, isMixed } from "../declared.ts";
@@ -312,7 +311,6 @@ function StopRow({
         value={stop.position}
         label={`stop ${index + 1} position`}
         placeholder={placeholder}
-        tokens={tokensFor(STOP)}
         onCommit={(text) => {
           const t = stopText(text);
           const next = t ? parseValue(STOP, t) : "";

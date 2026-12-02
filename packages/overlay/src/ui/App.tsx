@@ -1,5 +1,6 @@
 import { type Condition, conditionLabel } from "../edits/condition.ts";
 import type { CommentAction, CommentReference, ElementState, ElementTarget, PropChange, WidthRange } from "@pilot/protocol";
+import { sameStates, withState } from "../edits/states.ts";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "preact/hooks";
 import { type BoxArea, hidesSelection } from "../dom/boxModel.ts";
 import { measuredBoxes } from "../dom/measure.ts";
@@ -153,6 +154,10 @@ export function App({ host, dev, nameAttributes, history, session, onReattach, o
     setStateList(next);
     setDefaultState(false);
   }, []);
+  const statesRef = useRef(states);
+  statesRef.current = states;
+  const defaultStateRef = useRef(defaultState);
+  defaultStateRef.current = defaultState;
   const setWidths = useCallback((next: WidthChip | null | ((current: WidthChip | null) => WidthChip | null)) => {
     setWidthChip(next);
     setDefaultState(false);
@@ -191,7 +196,7 @@ export function App({ host, dev, nameAttributes, history, session, onReattach, o
     setDomPseudo(pseudo ?? null);
   }, []);
   // In the DOM tree: Cmd/Ctrl+click adds a row's element (or takes it out), Shift+click selects a range of rows.
-  const pickFromDom = useCallback((element: Element, how?: { add?: boolean; range?: readonly Element[] }) => {
+  const pickFromDom = useCallback((element: Element, how?: { add?: boolean; range?: readonly Element[]; pseudo?: "::before" | "::after" | null }) => {
     if (!isEditable(element)) return;
     onReattach?.();
     // The window only, never the page's own containers: they'd move its elements (dom/reveal.ts).
@@ -205,7 +210,16 @@ export function App({ host, dev, nameAttributes, history, session, onReattach, o
       setOthers(range.filter((e) => e !== first));
       setLatest(element);
     } else if (several && how?.add) toggleSelected(element, "dom");
-    else selectOnly(element, "dom");
+    else {
+      selectOnly(element, "dom");
+      // A ::before / ::after row: the element, with that pill on (one pseudo-element at a time, withState); its own row: neither.
+      const pseudo = how?.pseudo;
+      if (pseudo !== undefined) {
+        const now = statesRef.current;
+        const next = pseudo ? withState(now, pseudo === "::before" ? "before" : "after") : now.filter((s) => s !== "before" && s !== "after");
+        if (!sameStates(now, next) || (pseudo && defaultStateRef.current)) setStates(next);
+      }
+    }
   }, []);
   useEffect(() => {
     if (!domOpen) setDomHover(null);
@@ -905,6 +919,7 @@ export function App({ host, dev, nameAttributes, history, session, onReattach, o
         <DomTree
           selected={selected?.element ?? null}
           also={others}
+          pseudo={pseudoPill(defaultState ? [] : states)}
           onHover={hoverInDom}
           onSelect={pickFromDom}
           onClose={() => setDomOpen(false)}
@@ -1060,4 +1075,9 @@ function toReference(o: MentionOption): CommentReference[] {
   const target = o.element?.isConnected ? describeElement(o.element) : undefined;
   if (o.group === "Components") return [{ kind: "component", name: o.label, ...(target ? { target } : {}), ...(o.source ? { source: o.source } : {}) }];
   return target ? [{ kind: "element", name: o.label, target }] : [];
+}
+
+/** The before / after pill that's on, as the DOM tree's rows name it (`::before`); null with neither. */
+function pseudoPill(states: readonly ElementState[]): "::before" | "::after" | null {
+  return states.includes("before") ? "::before" : states.includes("after") ? "::after" : null;
 }

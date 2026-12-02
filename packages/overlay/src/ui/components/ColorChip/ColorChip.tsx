@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from "preact/hooks";
-import { joinColor, splitColor } from "../../../css/colors.ts";
-import { bareToken } from "../../../css/values.ts";
+import { colorText, joinColor, splitColor } from "../../../css/colors.ts";
 import { allTokens, type Token } from "../../../dom/tokens.ts";
 import { ColorPicker, pickerPlace } from "../ColorPicker/ColorPicker.tsx";
 import { Icon } from "../Icon/Icon.tsx";
@@ -32,10 +31,9 @@ interface ColorChipProps {
   removeLabel: string;
 }
 
-/** The color as the chip writes it: a hex without its #, a variable by its name, anything else as it is. */
+/** The color as the chip writes it: a hex in capitals without its #, a variable by its name, anything else as it is (colorText). */
 export function chipText(color: string): string {
-  const c = bareToken(splitColor(color).color);
-  return /^#[0-9a-f]{3,8}$/i.test(c) ? c.slice(1) : c;
+  return colorText(splitColor(color).color);
 }
 
 /**
@@ -108,7 +106,7 @@ export function ColorChip({ color, shown, computed, label, property, onPick, onR
 
   return (
     <div class="color-chip field-box" ref={box} data-no-remove={noRemove ? "" : undefined} data-open={picking || offered ? "" : undefined} data-tokens-open={offered ? "" : undefined}>
-      <Tooltip text={picking ? "" : bareToken(parts.color)} aside={opacity} block>
+      <Tooltip text={picking ? "" : colorText(parts.color)} aside={opacity} block>
         <button
           type="button"
           class="color-chip-open"

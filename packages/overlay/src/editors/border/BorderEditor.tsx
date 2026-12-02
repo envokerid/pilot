@@ -1,8 +1,8 @@
 import { useRef, useState } from "preact/hooks";
-import { joinColor, splitColor } from "../../css/colors.ts";
+import { colorText, joinColor, splitColor } from "../../css/colors.ts";
 import { ColorPicker, pickerPlace } from "../../ui/components/ColorPicker/ColorPicker.tsx";
 import { BORDER_STYLE_VALUES } from "../../css/properties.ts";
-import { bareToken, displayValue, parseValue } from "../../css/values.ts";
+import { displayValue, parseValue } from "../../css/values.ts";
 import { Icon, type IconName } from "../../ui/components/Icon/Icon.tsx";
 import { Tooltip } from "../../ui/components/Tooltip/Tooltip.tsx";
 import { PropertyInputText } from "../../ui/components/PropertyInputText/PropertyInputText.tsx";
@@ -154,7 +154,7 @@ function BorderLine({
   const color = shown("color");
   // The color's tooltip: as the color field shows it (its hex, or the token's name), the opacity after it below 100.
   const colorParts = splitColor(color);
-  const colorText = mixedAt("color") ? MIXED : color ? bareToken(colorParts.color) : "currentcolor";
+  const colorTip = mixedAt("color") ? MIXED : color ? colorText(colorParts.color) : "currentcolor";
   const colorOpacity = !mixedAt("color") && colorParts.opacity !== null && colorParts.opacity < 100 ? `${colorParts.opacity}%` : undefined;
   const name = all ? "border" : `border ${where}`;
   // The swatch opens the color picker.
@@ -210,7 +210,7 @@ function BorderLine({
           }
           onChange={(next) => (next !== style || mixedAt("style")) && write("style", next)}
         />
-        <Tooltip text={picking ? "" : colorText} aside={colorOpacity} block>
+        <Tooltip text={picking ? "" : colorTip} aside={colorOpacity} block>
           <button
             type="button"
             class="border-color field-box"

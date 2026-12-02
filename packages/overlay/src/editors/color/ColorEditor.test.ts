@@ -80,7 +80,16 @@ describe("color editor", () => {
     expect(field("color opacity").value).toBe("100");
     commit(field("color opacity"), "50");
     expect(changes.at(-1)).toEqual(["color", "#00000080"]);
-    expect([field("color").value, field("color opacity").value]).toEqual(["#000000", "50"]);
+    expect([field("color").value, field("color opacity").value]).toEqual(["000000", "50"]);
+  });
+
+  it("shows a hex in capitals without its #; one digit typed is repeated", () => {
+    mount();
+    commit(field("color"), "f");
+    expect(changes.at(-1)).toEqual(["color", "#ffffff"]);
+    expect(field("color").value).toBe("FFFFFF");
+    commit(field("color"), "#1cf69e");
+    expect(field("color").value).toBe("1CF69E");
   });
 
   it("a new color keeps the opacity, unless it has its own alpha", () => {

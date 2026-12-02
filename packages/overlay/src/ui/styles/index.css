@@ -18,6 +18,7 @@
 @import "../components/SelectionActions/SelectionActions.css" layer(components);
 @import "../components/PropertyDialog/PropertyDialog.css" layer(components);
 @import "../components/PropertyPanel/PropertyPanel.css" layer(components);
+@import "../components/StressReplay/StressReplay.css" layer(components);
 @import "../components/PropertySearch/PropertySearch.css" layer(components);
 @import "../components/PageAnchor/PageAnchor.css" layer(components);
 @import "../components/Highlight/Highlight.css" layer(components);

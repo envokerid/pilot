@@ -24,6 +24,8 @@ interface PropertyPanelProps {
   header?: boolean;
   /** Above the rows, edge to edge (no rows' padding): the color picker's area. */
   top?: ComponentChildren;
+  /** Its width: the property dialog's by default; wider for what shows a page (the stress test's replay). */
+  width?: number;
 }
 
 /**
@@ -33,8 +35,8 @@ interface PropertyPanelProps {
  */
 const OVERLAP = 3 + 4 + 2;
 const EDGE = 8;
-/** As wide as the property dialog (PropertyDialog.css). */
-const WIDTH = 260;
+/** As wide as the property dialog (PropertyDialog.css), unless asked (`width`). */
+const DIALOG_WIDTH = 260;
 
 /** An open panel, and the one it was opened from (a shadow's color picker: the shadow's panel). */
 interface OpenPanel {
@@ -57,7 +59,7 @@ const FOCUSABLE = 'button:not([tabindex="-1"]):not(:disabled), input:not(:disabl
  * so the page's scroll), and can be dragged by the strip along its top edge.
  * Esc closes it (only it), Tab stays in it.
  */
-export function PropertyPanel({ title, beside, anchor, onClose, children, footer, header = true, top: above }: PropertyPanelProps) {
+export function PropertyPanel({ title, beside, anchor, onClose, children, footer, header = true, top: above, width: WIDTH = DIALOG_WIDTH }: PropertyPanelProps) {
   const ref = useRef<HTMLDivElement>(null);
   // One panel at a time (the owner's call): opening, it closes the others, but not the one it was
   // opened from, nor that one's (a color picker in a shadow's panel keeps the shadow's open).
@@ -206,7 +208,7 @@ export function PropertyPanel({ title, beside, anchor, onClose, children, footer
       class="property-panel"
       role="dialog"
       aria-label={title}
-      style={{ position: page && !held ? "absolute" : "fixed", left: px(left - origin.left), top: px(top - origin.top) }}
+      style={{ position: page && !held ? "absolute" : "fixed", left: px(left - origin.left), top: px(top - origin.top), ...(WIDTH !== DIALOG_WIDTH ? { width: px(WIDTH) } : {}) }}
       data-dragging={dragging || undefined}
       data-headerless={header ? undefined : ""}
       tabIndex={-1}

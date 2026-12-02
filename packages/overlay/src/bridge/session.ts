@@ -1,8 +1,9 @@
 import type { AgentInfo, AgentQuestion, AgentRequest, AgentSetup, AgentSession, ChangeResult, ChangeSet, CommentAction, ConditionResult, CommentAttachment, CommentMessage, CommentReference, ElementTarget, FileToken, Job, JobError, JobStatus, ProjectComponent, ProjectSkill, PropChange, PropSpec, WidthCheck } from "@pilot/protocol";
 import { attachmentType, requestTargets, SHARED_CHOICES } from "@pilot/protocol";
 import { hasCss, subjectLast, validSelector, wordsKey } from "../edits/condition.ts";
-import { checkWidths, problemLines, snapshotAt, type StyleSnapshot, widthsToCheck } from "../checks/widths.ts";
+import { checkWidths, frozenCopy, problemLines, snapshotAt, type StyleSnapshot, widthsToCheck } from "../checks/widths.ts";
 import { auditAccessibility, type Boxes, layoutChanges } from "../checks/a11y.ts";
+import { saveCopy } from "../checks/copies.ts";
 import { stressTest } from "../checks/stress.ts";
 import { addedSince, type Around, aroundOf } from "../dom/added.ts";
 import { componentProps } from "../dom/component.ts";
@@ -88,6 +89,12 @@ export interface JobRecord {
   precheck?: boolean;
   /** How many problems Pilot's own test found before the job: for its line in the reply ("7 before, 0 now"). */
   found?: number;
+  /**
+   * pilot-break-and-fix: where its stress test before the job opens the
+   * replay (its first problem's content and width), and whether the copy it
+   * tested is kept (checks/copies.ts) to be shown as Before. See StressTried.
+   */
+  stress?: { first?: { scenario: string; width: number }; kept: boolean };
   /** pilot-make-accessible: every element's box at each width before the job, per target's selector (the layout mustn't change). */
   boxes?: Record<string, Boxes>;
 }
@@ -118,6 +125,23 @@ export interface CommentThread {
  * (or `waiting`, written while a job was on the element: it goes once that's
  * finished, see PilotSession.comment), the agent's with the job it answers.
  */
+/**
+ * What pilot-break-and-fix's stress test tried, for its replay (See what
+ * Pilot tried: checks/replay.ts): the job (its copy from before, kept by its
+ * id), the elements tested, the widths, the designer's, and where it opens.
+ * Plain data, saved with the thread.
+ */
+export interface StressTried {
+  job: string;
+  selectors: string[];
+  widths: number[];
+  designerWidth: number;
+  /** The first problem found before the job: its content and width. Else the first content, at the narrowest width. */
+  first?: { scenario: string; width: number };
+  /** The copy tested before the job was kept (Before can be shown, if this browser still has it). */
+  before: boolean;
+}
+
 export type ThreadMessage = Omit<CommentMessage, "attachments"> & {
   jobId?: string;
   replyTo?: string;
@@ -154,6 +178,8 @@ export type ThreadMessage = Omit<CommentMessage, "attachments"> & {
    * their targets after a reload.
    */
   added?: ElementTarget[];
+  /** Under Pilot's line in a pilot-break-and-fix reply: what "See what Pilot tried" replays (StressReplay). */
+  stressTried?: StressTried;
   /**
    * The run was refused an MCP server or a site the designer can allow: the
    * request for their agent's chat (Job.allow), copied by the reply's Copy
@@ -1160,6 +1186,10 @@ export class PilotSession {
     try {
       const width = job.changeSet.page.viewport.width;
       const targets = requestTargets(request);
+      // The stress test's copy of the page, one for all its elements, kept to be shown again (Before, in its replay).
+      const copy = request.kind === "break-and-fix" ? frozenCopy() : "";
+      let first: { scenario: string; width: number } | undefined;
+      let copied = false;
       const found: string[] = [];
       const boxes: Record<string, Boxes> = {};
       let tested = "";
@@ -1168,9 +1198,11 @@ export class PilotSession {
       for (const [i, target] of targets.entries()) {
         const prefix = targets.length > 1 ? `Element ${i + 1}: ` : "";
         if (request.kind === "break-and-fix") {
-          const result = await stressTest(job.changeSet.page.url, target.selector, testWidths(request.breakpoints, width));
+          const result = await stressTest(job.changeSet.page.url, target.selector, testWidths(request.breakpoints, width), copy);
           if (!result) continue;
           ran = true;
+          copied ||= result.copied;
+          first ??= result.first;
           tested ||= result.tested;
           count += result.count;
           found.push(...result.lines.map((l) => prefix + l));
@@ -1187,7 +1219,9 @@ export class PilotSession {
       const current = this.jobs.find((j) => j.id === id);
       if (!current?.precheck || current.status !== "queued") return;
       const changeSet = ran ? ({ ...current.changeSet, request: { ...request, found, tested } } as ChangeSet) : current.changeSet;
-      this.patch(id, { changeSet, precheck: undefined, ...(ran ? { found: count } : {}), ...(Object.keys(boxes).length ? { boxes } : {}) });
+      if (copied) await saveCopy(id, copy);
+      const stress = request.kind === "break-and-fix" && ran ? { stress: { ...(first ? { first } : {}), kept: copied } } : {};
+      this.patch(id, { changeSet, precheck: undefined, ...(ran ? { found: count } : {}), ...(Object.keys(boxes).length ? { boxes } : {}), ...stress });
       void this.bridge?.postJob({ id, changeSet, status: "queued" });
     } finally {
       this.prechecking.delete(id);
@@ -1253,8 +1287,23 @@ export class PilotSession {
   private summarize(job: JobRecord, summary: string): void {
     const thread = this.threads.find((t) => t.messages.some((m) => m.replyTo === job.id));
     if (!thread) return;
+    const { request, page } = job.changeSet;
+    // Break and fix: what its replay shows, under the line (See what Pilot tried).
+    const tried: StressTried | undefined =
+      request?.kind === "break-and-fix"
+        ? {
+            job: job.id,
+            selectors: requestTargets(request).map((t) => t.selector),
+            widths: testWidths(request.breakpoints, page.viewport.width),
+            designerWidth: page.viewport.width,
+            ...(job.stress?.first ? { first: job.stress.first } : {}),
+            before: job.stress?.kept ?? false,
+          }
+        : undefined;
     this.patchThread(thread.id, {
-      messages: thread.messages.map((m) => (m.replyTo === job.id && !m.text.includes(summary) ? { ...m, text: `${m.text}\n\n${summary}` } : m)),
+      messages: thread.messages.map((m) =>
+        m.replyTo === job.id && !m.text.includes(summary) ? { ...m, text: `${m.text}\n\n${summary}`, ...(tried ? { stressTried: tried } : {}) } : m,
+      ),
     });
   }
 

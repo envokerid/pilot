@@ -11,11 +11,12 @@ import {
 } from "@pilot/protocol";
 import { Fragment } from "preact";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
-import type { CommentThread } from "../../../bridge/session.ts";
+import type { CommentThread, StressTried } from "../../../bridge/session.ts";
 import type { PlacedRect } from "../../../select/useElementRect.ts";
 import { px } from "../../px.ts";
 import { useWindowScroll } from "../../useWindowScroll.ts";
 import { Icon } from "../Icon/Icon.tsx";
+import { StressReplay } from "../StressReplay/StressReplay.tsx";
 import { PageAnchor } from "../PageAnchor/PageAnchor.tsx";
 import { dialogAnchor, dialogPosition, dialogSpot, raisedSpot } from "../PropertyDialog/PropertyDialog.tsx";
 import { type ChangeCounts, changesLabel } from "../../changesLabel.ts";
@@ -242,6 +243,8 @@ export function CommentWidget({
   onStop,
 }: CommentWidgetProps) {
   const ref = useRef<HTMLDivElement>(null);
+  // The stress test's replay open (See what Pilot tried), for the reply it's under.
+  const [tried, setTried] = useState<StressTried | null>(null);
   const fieldRef = useRef<HTMLTextAreaElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const resolveRef = useRef<HTMLButtonElement>(null);
@@ -800,8 +803,22 @@ export function CommentWidget({
                         const latestDone = i === count - 1 && !m.allow && !m.choices?.length && !m.propList && !m.early && !m.stopped;
                         const adjust = onAdjust && latestDone && m.restyled;
                         const added = onShowAdded && latestDone && m.added?.length ? m.added : null;
-                        return adjust || added || m.allow ? (
+                        // Pilot's line in a pilot-break-and-fix reply: see its stress test again, rather than take its word.
+                        const stress = m.stressTried;
+                        return adjust || added || stress || m.allow ? (
                           <div class="choices">
+                            {stress && (
+                              <button
+                                type="button"
+                                class="choice"
+                                data-secondary
+                                aria-expanded={tried === stress}
+                                onMouseDown={(e) => e.preventDefault()}
+                                onClick={() => setTried((open) => (open === stress ? null : stress))}
+                              >
+                                See what Pilot tried
+                              </button>
+                            )}
                             {added && (
                               <button type="button" class="choice" data-secondary onMouseDown={(e) => e.preventDefault()} onClick={() => onShowAdded?.(added)}>
                                 Show in DOM
@@ -1077,6 +1094,10 @@ export function CommentWidget({
           </div>
         )}
       </div>
+      {/* What Pilot tried, beside the box (its panel, drawn in the layer below). */}
+      {tried && <StressReplay key={tried.job} tried={tried} beside={() => ref.current?.getBoundingClientRect() ?? null} onClose={() => setTried(null)} />}
+      {/* Where its panels are drawn (PropertyPanel, a portal): beside it, in its anchor, scrolled with the page. */}
+      <div class="panel-layer" />
     </PageAnchor>
   );
 }

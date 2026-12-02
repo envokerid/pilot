@@ -41,10 +41,13 @@ vi.mock("../checks/widths.ts", async (actual) => {
 
 // Pilot's stress test and audit lay the page out in a frame: stubbed, each call taking the next result.
 const tests = vi.hoisted(() => ({
-  stress: [] as Array<{ lines: string[]; count: number; tested: string }>,
+  stress: [] as Array<{ lines: string[]; count: number; tested: string; copied?: boolean; first?: { scenario: string; width: number } }>,
   audits: [] as Array<{ problems: Array<{ key: string; text: string }>; tested: string; boxes: Record<string, Record<string, [number, number, number, number]>>; labels: Record<string, string> }>,
 }));
 vi.mock("../checks/stress.ts", () => ({ stressTest: async () => tests.stress.shift() ?? null }));
+// The copy the stress test ran in, kept for its replay (IndexedDB in a browser): noted here.
+const kept = vi.hoisted(() => [] as string[]);
+vi.mock("../checks/copies.ts", () => ({ saveCopy: async (id: string) => void kept.push(id), loadCopy: async () => null }));
 vi.mock("../checks/a11y.ts", async (actual) => {
   const real = await actual<typeof import("../checks/a11y.ts")>();
   return { ...real, auditAccessibility: async () => tests.audits.shift() ?? null };
@@ -279,8 +282,8 @@ describe("PilotSession", () => {
   it("pilot-break-and-fix: held while Pilot stress-tests, its findings in the prompt; tested again when done, Pilot's line in the reply", async () => {
     vi.useFakeTimers();
     tests.stress = [
-      { lines: ["With long text, at 375px: `h3` sticks out of the viewport 40px on the right."], count: 1, tested: "long text; at 375px" },
-      { lines: [], count: 0, tested: "long text; at 375px" },
+      { lines: ["With long text, at 375px: `h3` sticks out of the viewport 40px on the right."], count: 1, tested: "long text; at 375px", copied: true, first: { scenario: "long-text", width: 375 } },
+      { lines: [], count: 0, tested: "long text; at 375px", copied: true },
     ];
     widths.checks = [{ problems: 0 }];
     const s = session();
@@ -303,6 +306,9 @@ describe("PilotSession", () => {
     expect(reply).toContain("Truncated the title.");
     expect(reply).toContain("1 problem before, 0 now");
     expect(s.jobs.find((j) => j.id === posted.id)?.checked).toBe(true);
+    // See what Pilot tried: the copy tested before the job kept, and the reply says what its replay shows, opening on the first problem.
+    expect(kept).toContain(posted.id);
+    expect(s.threadFor(el)?.messages.at(-1)?.stressTried).toMatchObject({ job: posted.id, before: true, first: { scenario: "long-text", width: 375 } });
     s.resolve(thread.id);
   });
 

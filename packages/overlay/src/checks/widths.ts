@@ -38,7 +38,7 @@ export const PROBE_NAME = "pilot-probe";
 const PHONE = 375;
 const DESKTOP = 1440;
 /** The frames' height: a laptop's viewport. */
-const FRAME_HEIGHT = 800;
+export const FRAME_HEIGHT = 800;
 /** Widths at most; past that, the "just below a breakpoint" ones go. */
 const MAX_WIDTHS = 12;
 /** Pilot's own element on the page (mount.tsx's HOST_TAG): left out of the copy. */
@@ -399,11 +399,13 @@ export async function inFrame<T>(
   url: string,
   selector: string,
   fn: (doc: Document, at: (width: number) => Promise<void>, source: PageSource) => Promise<T>,
+  /** The copy to test, taken already (the stress test's, kept to be shown later: frozenCopy). Else the page now. */
+  html?: string,
 ): Promise<T | null> {
   for (const source of ["copy", "load"] as const) {
     const frame = probeFrame(DESKTOP, source);
     try {
-      const doc = await (source === "copy" ? openCopy(frame, selector) : openUrl(frame, url, selector));
+      const doc = await (source === "copy" ? openCopy(frame, selector, html) : openUrl(frame, url, selector));
       if (!doc) continue;
       const at = async (width: number) => {
         frame.style.width = `${width}px`;
@@ -439,11 +441,15 @@ function probeFrame(width: number, source: PageSource): HTMLIFrameElement {
   return frame;
 }
 
-/** The copy of the page in `frame`, once its stylesheets, images and fonts are in; null when it doesn't have `selector`. */
-async function openCopy(frame: HTMLIFrameElement, selector: string): Promise<Document | null> {
+/**
+ * The copy of the page in `frame`, once its stylesheets, images and fonts are in; null when it doesn't have
+ * `selector`. The page now, or `html` (a copy taken earlier). Put in the page here, unless it's in already (the
+ * replay's frame, shown in Pilot's panel: its sandbox set by the caller).
+ */
+export async function openCopy(frame: HTMLIFrameElement, selector: string, html = pageCopy()): Promise<Document | null> {
   const loaded = loadOf(frame);
-  frame.srcdoc = pageCopy();
-  document.documentElement.append(frame);
+  frame.srcdoc = html;
+  if (!frame.isConnected) document.documentElement.append(frame);
   if (!(await within(loaded, 15_000))) return null;
   const doc = frame.contentDocument;
   if (!doc?.querySelector(selector)) return null;
@@ -498,6 +504,44 @@ export function pageCopy(source: Document = document): string {
     head.prepend(base);
   }
   return `<!doctype html>${root.outerHTML}`;
+}
+
+/**
+ * The page's copy (pageCopy) that stays as it is: its linked stylesheets
+ * written into it too, so a change to their files afterwards (the agent's)
+ * doesn't reach it. What the stress test tests and keeps, to be shown again
+ * later as it was (Before, in the replay: checks/replay.ts). Their `url()`s
+ * made absolute (from the stylesheet's address, not the page's). A sheet
+ * that can't be read (another origin's) stays linked.
+ */
+export function frozenCopy(source: Document = document): string {
+  const html = pageCopy(source);
+  const sheets = Array.from(source.querySelectorAll<HTMLLinkElement>('link[rel~="stylesheet"]'));
+  if (!sheets.length) return html;
+  const doc = new DOMParser().parseFromString(html, "text/html");
+  const copied = Array.from(doc.querySelectorAll<HTMLLinkElement>('link[rel~="stylesheet"]'));
+  sheets.forEach((link, i) => {
+    const target = copied[i];
+    const text = rulesOf(link.sheet);
+    if (!target || !text) return;
+    const style = doc.createElement("style");
+    if (link.media) style.media = link.media;
+    style.textContent = absoluteUrls(text, link.sheet?.href ?? link.href);
+    target.replaceWith(style);
+  });
+  return `<!doctype html>${doc.documentElement.outerHTML}`;
+}
+
+/** `url(fonts/a.woff2)` in a stylesheet at `base` → `url("https://site/css/fonts/a.woff2")`; data and absolute URLs as they are. */
+export function absoluteUrls(css: string, base: string): string {
+  return css.replace(/url\(\s*(['"]?)([^'")]+)\1\s*\)/g, (all, _q: string, url: string) => {
+    if (/^(data:|#|[a-z][\w+.-]*:)/i.test(url)) return all;
+    try {
+      return `url("${new URL(url, base).href}")`;
+    } catch {
+      return all;
+    }
+  });
 }
 
 /** A stylesheet's rules as text ("" when they can't be read: another origin's). */

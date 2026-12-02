@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from "vitest";
-import { buildCheck, compareSnapshots, type Measured, pageCopy, problemLines, type StyleSnapshot, widthsToCheck } from "./widths.ts";
+import { absoluteUrls, buildCheck, compareSnapshots, frozenCopy, type Measured, pageCopy, problemLines, type StyleSnapshot, widthsToCheck } from "./widths.ts";
 
 describe("widthsToCheck", () => {
   it("a phone, each breakpoint and 1px below it, a wide desktop, and the designer's width", () => {
@@ -86,5 +86,30 @@ describe("pageCopy", () => {
     expect(html).toContain(".modal { color: red; }");
     for (const gone of ["<script", "track()", "<noscript", "pilot-root", "99px"]) expect(html).not.toContain(gone);
     expect(html).toMatch(/<head><base href=/);
+  });
+});
+
+describe("frozenCopy", () => {
+  it("makes a stylesheet's url()s absolute from its own address, leaving data and absolute ones", () => {
+    const css = `@font-face { src: url("fonts/a.woff2"); } .a { background: url(../img/b.png); } .c { background: url('data:image/png;base64,x'); } .d { background: url(https://cdn.test/e.png); }`;
+    const out = absoluteUrls(css, "http://localhost:5173/src/styles/main.css");
+    expect(out).toContain('url("http://localhost:5173/src/styles/fonts/a.woff2")');
+    expect(out).toContain('url("http://localhost:5173/src/img/b.png")');
+    expect(out).toContain("url('data:image/png;base64,x')");
+    expect(out).toContain("url(https://cdn.test/e.png)");
+  });
+
+  it("is the page's copy, without scripts, a stylesheet it can't read still linked", () => {
+    document.body.innerHTML = `<p class="x">Hi</p><script>1</script>`;
+    const link = document.createElement("link");
+    link.rel = "stylesheet";
+    link.href = "https://other.test/a.css";
+    document.head.append(link);
+    const html = frozenCopy();
+    expect(html.startsWith("<!doctype html>")).toBe(true);
+    expect(html).toContain('<p class="x">Hi</p>');
+    expect(html).not.toContain("<script>");
+    expect(html).toContain('href="https://other.test/a.css"');
+    link.remove();
   });
 });

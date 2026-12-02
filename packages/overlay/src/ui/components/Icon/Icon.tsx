@@ -971,8 +971,8 @@ export const ICONS = {
     body: (
       <>
         <circle cx="6" cy="6" r="5.5" stroke="var(--plt-color-contrast-high)" stroke-opacity="0.2" />
-        {/* As dim as the circle (the owner's call): the select's icon, not the dial that drags (full white). */}
-        <path d="M6 4V2.5" stroke="var(--plt-color-contrast-high)" stroke-opacity="0.2" stroke-linecap="round" />
+        {/* The tick in the accent (the owner's call, 2026-12-02; it was as dim as the circle). */}
+        <path d="M6 4V2.5" stroke="var(--plt-color-accent)" stroke-linecap="round" />
       </>
     ),
   },

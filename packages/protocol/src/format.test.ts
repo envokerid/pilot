@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { formatPrompt, formatWidthCheck } from "./format.ts";
-import type { ChangeSet } from "./types.ts";
+import type { ChangeSet, CommentMessage } from "./types.ts";
 
 const changeSet: ChangeSet = {
   id: "cs_1",
@@ -270,10 +270,26 @@ describe("formatPrompt", () => {
       formatPrompt({ ...changeSet, edits: [], request: { kind: "break-and-fix", target, breakpoints: [] } }),
       formatPrompt({ ...changeSet, edits: [], request: { kind: "accessible", target, breakpoints: [] } }),
       formatPrompt({ ...changeSet, edits: [], request: { kind: "comment", target, breakpoints: [], thread: [{ from: "designer", text: "Calmer", at: "" }] } }),
+      formatPrompt({ ...changeSet, edits: [], request: { kind: "comment", target, breakpoints: [], thread: [{ from: "designer", text: "Duplicate this card", at: "" }] } }),
     ];
     for (const text of prompts) {
       expect(text).not.toMatch(/opus|claude|gpt|gemini|cursor|codex/i);
       expect(text).toMatch(/production code/);
+    }
+  });
+
+  it("a comment adding, copying, removing or moving elements says where to make it; any other comment reads as before", () => {
+    const target = changeSet.edits[0]?.target as ChangeSet["edits"][number]["target"];
+    const comment = (text: string, more: Partial<CommentMessage> = {}) =>
+      formatPrompt({ ...changeSet, edits: [], request: { kind: "comment", target, breakpoints: [], thread: [{ from: "designer", text, at: "", ...more }] } });
+    const structural = comment("Add 2 more items to this list");
+    expect(structural).toContain("**A change to the page's structure:** this comment seems to ask you to add elements");
+    expect(structural).toContain("change the data, adding, copying, removing or reordering its entries, not the markup");
+    expect(comment("Move this question to the top")).toContain("to move elements among the others");
+    // A style, a nudge, a skill: the prompt as it was.
+    for (const other of [comment("Add more space below"), comment("Move it a bit to the right"), comment("Duplicate this card", { skill: "cards" })]) {
+      expect(other).not.toContain("A change to the page's structure");
+      expect(other).toContain("**A specific, small ask**");
     }
   });
 

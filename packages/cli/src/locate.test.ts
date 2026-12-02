@@ -272,4 +272,19 @@ describe("a loop that renders the element", () => {
     const every = { id: "j", changeSet: { edits: [{ target: { ...chip, lookAlikes: undefined }, changes: [] }] } } as unknown as Job;
     expect(whereSection(every, root)).toContain("line 2): a change here reaches every element it renders.");
   });
+
+  it("for a comment adding, copying, removing or moving elements, the loop's data is where to do it", async () => {
+    await files({
+      "package.json": "{}",
+      "banner.php": '<ul class="flex flex-wrap">\n  <?php foreach ($categories as $slug => $name) { ?>\n    <li><a class="inline-flex text-sm px-3 chip-link" href="#"><?= $name ?></a></li>\n  <?php } ?>\n</ul>\n',
+    });
+    const chip = target({ tag: "a", classes: ["inline-flex", "text-sm", "px-3", "chip-link"], lookAlikes: 43 });
+    const comment = (text: string) =>
+      ({ id: "j", changeSet: { edits: [], request: { kind: "comment", target: chip, thread: [{ from: "designer", text, at: "" }], breakpoints: [] } } }) as unknown as Job;
+    expect(whereSection(comment("Add 2 more chips after this one"), root)).toContain(
+      "In a loop (`<?php foreach ($categories as $slug => $name) { ?>`, line 2): these elements come from the data it reads. To add, copy, remove or move them, change that data's entries.",
+    );
+    // Not structural (a style): the usual note, asking first.
+    expect(whereSection(comment("Add more space after this one"), root)).toContain("so ask before changing it here");
+  });
 });

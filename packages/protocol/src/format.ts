@@ -1,4 +1,5 @@
 import type { WidthCheck } from "./bridge.ts";
+import { structureOfComment, type StructureKind } from "./structure.ts";
 import { attachmentKind, mentionText, requestTargets } from "./types.ts";
 import type {
   AccessibleRequest,
@@ -500,11 +501,13 @@ function formatComment(changeSet: ChangeSet, request: CommentRequest): string {
       lines.push(`- **${m.from === "designer" ? "Designer" : "You"}:**${action}${files} ${m.text.replace(/\s*\n\s*/g, " ")}`.trimEnd());
     }
   }
+  const structure = structureOfComment(changeSet);
   lines.push(
     "",
     "## How to do it",
     "",
     "- **A specific, small ask** (a color, a size, a spacing, a text): make it right away, in the project's conventions (its tokens, utilities, components). Speed matters: no screenshots or builds.",
+    ...(structure ? [`- ${structureAsk(structure)}`] : []),
     "- **An open-ended ask that needs design judgment** (make it calmer, rework this layout): it's an advanced task. If you can hand work to a more capable model than the one you run on (a subagent, or another model your agent offers), do: give it this prompt (with the job id), and report back with its notes.",
     `- ${UNCLEAR_ASK}`,
     `- The designer was looking at the page ${page.viewport.width}px wide. If the comment is about how it looks at that width only, scope the change with the project's breakpoints; otherwise change the base value, keeping the project's breakpoints as they are.`,
@@ -517,6 +520,25 @@ function formatComment(changeSet: ChangeSet, request: CommentRequest): string {
       : "- **Your notes are your reply in the designer's thread, a small chat box for quick design back-and-forth:** keep it concise, like a chat message: what you changed, or your answer, or what you need from them, in a few short sentences at most. No headings, and not a report: the designer sees the result on the page.",
   );
   return `${lines.join("\n")}\n`;
+}
+
+/** What a structural comment asks, in the prompt's words (StructureKind). */
+const STRUCTURE_ASKS: Record<StructureKind, string> = {
+  add: "add elements",
+  duplicate: "copy an element",
+  remove: "remove elements",
+  move: "move elements among the others",
+};
+
+/**
+ * A comment that adds, copies, removes or moves elements (structureOf, its
+ * words only): where to make it, quickly. The page's lists are mostly data a
+ * loop reads, so the change is an entry of it, not new markup; and an entry
+ * of one list isn't shared code, so no question about the other copies.
+ * Hedged ("seems to"): a style misread as structural loses nothing.
+ */
+function structureAsk(kind: StructureKind): string {
+  return `**A change to the page's structure:** this comment seems to ask you to ${STRUCTURE_ASKS[kind]} (if it's about styles after all, skip this point). Make it where these elements come from, starting from the file and line under *Where the code probably is* when there is one, in as few steps as you can. Rendered from data (an array or list a loop reads, a fixture): change the data, adding, copying, removing or reordering its entries, not the markup. Else the markup: a new element copies its nearest sibling's (its classes, its component, its props). Content the comment doesn't give: write it like its siblings', and say what you wrote. Entries added, removed or moved in one list change only that list: no shared-code question for them. Something added inside what a shared component renders (an icon in every card) changes that component: the shared-code rule applies. No screenshots or builds: hot reload shows it.`;
 }
 
 /**

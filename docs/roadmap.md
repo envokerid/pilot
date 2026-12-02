@@ -44,6 +44,8 @@ One line per item. Tick it when it ships; the details go in the doc for its area
   - [x] A run that has gone quiet (no output from the agent for 2 minutes) is stuck, said on its loader, the toolbar and the thread; and Pilot not running is no longer hidden by an earlier failed run ([handoff.md](handoff.md), *When something's stuck*)
   - [x] A comment that's unclear, or asks for what the element already is, gets a question at once instead of a search (one took 17 model rounds, 127s), and a refused command isn't retried another way; the benchmark list left the bench lab, whose agent read it for clues ([handoff.md](handoff.md), *The agent asks*; [benchmark.md](benchmark.md))
   - [x] Up to five jobs at once, not three: a burst of six comments left two waiting about 10s each, and jobs at once ran no slower ([benchmark.md](benchmark.md), B1)
+  - [x] Structural comments (add, copy, remove, move) recognized by their words, with a fallback to the usual prompt: the prompt says where to make them (a loop's data), and the loop note no longer asks first for them. Measured on the sandbox: right the first time, 6–14s, no faster than before on its simple lists ([handoff.md](handoff.md), *Structural comments*; [benchmark.md](benchmark.md), *Structure*)
+  - [ ] Warm start: the agent started before its job arrives, for every agent and on Windows. Claude Code answers 1–1.5s sooner of its 4.5s fixed cost (2026-12-02), in streaming input mode (it quits after 3s with no prompt); not for a thread's follow-ups, which resume a session by its id
   - [ ] Send the look-alikes' locations (the agent still greps for them before "only this or all?"), and which parent an inherited value comes from
 
 ## Foundation

@@ -39,6 +39,21 @@ How long Pilot's jobs take, measured on the bench lab (`../pilot-lab-bench`, [de
 | T2 | `/` | First product card | `/props` | Reading a component's props (`ProductCard`: `compact`) |
 | T3 | `/account` | Orders table | `/break` | Stress-testing with odd content, then putting it back |
 
+## Structure (Comment: add, duplicate, remove, move)
+
+Changes to the page's elements, which Pilot doesn't make itself: they go through a comment ([page.md](page.md), *DOM tree*). Measured on the sandbox (`../pilot-lab-sandbox`, [development.md](development.md), *The sandbox*), since the bench lab wasn't on disk on 2026-12-02; reset it (`npm run reset`) before a run, on a copy if it holds someone's changes. Every one of these is a list rendered from an array (`.map`), the common case in a React app.
+
+| # | Element | Comment | What it exercises |
+| --- | --- | --- | --- |
+| S1 | Pricing, Starter's "Basic roadmap" item | "Add 2 more items to this list" | Adding, the content left to the agent |
+| S2 | Signup, "Invite your whole team" item | "Add 'Cancel anytime' at the end of this list" | Adding, the content given |
+| S3 | Features, the "Fast by default" card | "Duplicate this card" | Duplicating a component instance |
+| S4 | Footer, the Product column's "Releases" link | "Remove this link" | Removing |
+| S5 | FAQ, "Is my data secure?" | "Move this question to the top" | Reordering |
+| S6 | Header nav, "Pricing" | "Add a 'Blog' link after this one" | Adding at a place, the content given |
+
+**The floor:** the agent answering "OK" with no work takes about 4.5s from its command to its answer (Claude Code 2.1.329, 2026-12-02: its own count 2.4–2.6s, 0.8–0.9s of them the model; the rest its process starting). Every job pays it, structural or not.
+
 ## Bursts (several jobs at once)
 
 A designer reviewing a page writes comment after comment without waiting for replies. The runner runs at most 5 jobs at once (`SLOTS` in [run.ts](../packages/cli/src/run.ts); 3 when B1 was first measured, raised after it); a burst shows whether the rest wait for a slot ("waiting for an agent" in each job's console line), and whether jobs at once run slower than alone.
@@ -58,3 +73,15 @@ One row per run. Times in seconds, from the console line; "steps" from the agent
 | 2026-11-24 | checkout (bridge 8) | Cursor 2026.11.22 | E1 | 1 | 0 | 13.9 | 0 | 13.9 | Yes (`text-5xl` → `text-6xl`) | No | First job of the runner: a new session, the guidelines in full |
 | 2026-11-24 | checkout (bridge 8) | Cursor 2025.09.12 | E1 | – | – | – | – | – | Failed | – | This Cursor CLI predates `--trust` and `--sandbox`: the run exits at once, "printed nothing" |
 | 2026-11-24 | checkout (bridge 8) | Cursor 2026.11.22, Auto | B1 | 1 | 0 / 0 / 0 / 0 / 10.7 / 9.6 | 13.4 / 26.5 / 17.2 / 28.3 / 15.7 / 48.2 | 0 | 80.7 (last done, from the first send) | 5 done, 1 asked (Button's radius, shared) | No | Six comments sent within 23s (title, button, tile grid, testimonials, Subscribe, footer links). The two sent once 3 ran waited about 10s each for a slot. Rounds per job 2–5, none refused; agent time per round 3–16s with no pattern from running 3 at once (the slowest, 48s in 3 rounds, ran mostly beside one other job) |
+| 2026-12-02 | 0.21.0 (5bb1ef5) | Claude Code 2.1.329 | S1 | 1 | 0 | 8.5 | 0 | 8.5 | Yes (2 items in Starter's `features`) | No | Sandbox. The agent picked the items' words |
+| 2026-12-02 | 0.21.0 (5bb1ef5) | Claude Code 2.1.329 | S2 | 1 | 0 | 5.9 | 0 | 5.9 | Yes (last in the array) | No | Sandbox |
+| 2026-12-02 | 0.21.0 (5bb1ef5) | Claude Code 2.1.329 | S3 | 1 | 0 | 11.6 | 0 | 11.6 | Yes (a copy after the original; the `key` made unique by index) | No | Sandbox. The reply says the grid now has one card alone on its last row |
+| 2026-12-02 | 0.21.0 (5bb1ef5) | Claude Code 2.1.329 | S4 | 1 | 0 | 6.8 | 0 | 6.8 | Yes | No | Sandbox |
+| 2026-12-02 | 0.21.0 (5bb1ef5) | Claude Code 2.1.329 | S5 | 1 | 0 | 11.1 | 0 | 11.1 | Yes (moved in the array) | No | Sandbox. The reply notes the FAQ opens its first item, now this one |
+| 2026-12-02 | 0.21.0 (5bb1ef5) | Claude Code 2.1.329 | S6 | 1 | 0 | 7.9 | 0 | 7.9 | Yes (`#blog`) | No | Sandbox. The reply says there's no Blog section for the link yet |
+| 2026-12-02 | 0.21.0 + structural comments | Claude Code 2.1.329 | S1 | 2 | 0 | 6.8 | 0 | 6.8 | Yes | No | Sandbox. The prompt's structural point ([handoff.md](handoff.md), *Structural comments*): the reply says it wrote the items' words itself, as asked |
+| 2026-12-02 | 0.21.0 + structural comments | Claude Code 2.1.329 | S2 | 2 | 0 | 7.0 | 0 | 7.0 | Yes | No | Sandbox |
+| 2026-12-02 | 0.21.0 + structural comments | Claude Code 2.1.329 | S3 | 2 | 0 | 14.2 | 0 | 14.2 | Yes (the same change as run 1) | No | Sandbox |
+| 2026-12-02 | 0.21.0 + structural comments | Claude Code 2.1.329 | S4 | 2 | 0 | 7.1 | 0 | 7.1 | Yes | No | Sandbox |
+| 2026-12-02 | 0.21.0 + structural comments | Claude Code 2.1.329 | S5 | 2 | 0 | 9.7 | 0 | 9.7 | Yes | No | Sandbox |
+| 2026-12-02 | 0.21.0 + structural comments | Claude Code 2.1.329 | S6 | 2 | 0 | 7.0 | 0 | 7.0 | Yes | No | Sandbox. S1–S6 took 51.8s in all, as without the structural point: on this page they were already at the agent's floor (4.5s) plus reading and editing one file |

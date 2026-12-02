@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { basename, extname, isAbsolute, join } from "node:path";
 import type { AgentRequest, CommentReference, ElementTarget, Job } from "@pilot/protocol";
-import { requestTargets } from "@pilot/protocol";
+import { requestTargets, structureOfComment } from "@pilot/protocol";
 import { workspaceRoot } from "./components.ts";
 import { markupSources, type Source, sourceFiles, wordsOf } from "./sources.ts";
 import { relPath } from "./paths.ts";
@@ -848,11 +848,14 @@ export function jobLocations(job: Job, root: string): Array<{ target: ElementTar
  * snippet: a change there reaches every element the loop renders. With
  * look-alikes left out of the job, the agent asks first (the prompt's shared-code
  * guideline): an agent once gave a chip rendered by a `foreach` a special case,
- * the others left as they were, instead of asking.
+ * the others left as they were, instead of asking. A comment that adds,
+ * copies, removes or moves elements is told the loop's data is where to do it.
  */
-function loopNote(target: ElementTarget, at: Location): string[] {
+function loopNote(target: ElementTarget, at: Location, structural: boolean): string[] {
   if (!at.loop) return [];
   const where = at.loop.line === at.line ? "on this line" : `line ${at.loop.line}`;
+  // A comment adding, removing or moving elements (structureOfComment): the loop's data is the place, not a reason to ask.
+  if (structural) return ["", `  In a loop (\`${at.loop.text}\`, ${where}): these elements come from the data it reads. To add, copy, remove or move them, change that data's entries.`];
   const ask = target.lookAlikes
     ? `: a change here reaches the ${target.lookAlikes} more like it on the page too, which this job leaves out, so ask before changing it here (*Shared code, only some copies*)`
     : ": a change here reaches every element it renders";
@@ -865,6 +868,7 @@ function loopNote(target: ElementTarget, at: Location): string[] {
  */
 export function whereSection(job: Job, root: string, located = jobLocations(job, root)): string {
   if (!searchable(root)) return "";
+  const structural = !!structureOfComment(job.changeSet);
   const found: string[] = [];
   for (const { target, at } of located) {
     const snippet = (place: Omit<Location, "also">) => [
@@ -883,7 +887,7 @@ export function whereSection(job: Job, root: string, located = jobLocations(job,
         `  \`${at.also.file}:${at.also.line}\`:`,
         ...snippet(at.also),
       );
-    else found.push(`- \`${target.path}\` → \`${at.file}:${at.line}\`:`, ...loopNote(target, at), ...snippet(at));
+    else found.push(`- \`${target.path}\` → \`${at.file}:${at.line}\`:`, ...loopNote(target, at, structural), ...snippet(at));
   }
   if (!found.length) return "";
   return [

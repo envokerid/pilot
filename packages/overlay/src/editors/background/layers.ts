@@ -35,15 +35,12 @@ export interface BgEntry {
 export const entryOf = (image: BgLayer): BgEntry => ({ image, size: "", position: "", repeat: "" });
 
 /**
- * What reads as set nothing: CSS's own value, however it's written (`auto auto`, `left top`, `repeat repeat`), and
- * `initial`, which Chrome reads for a layer the page's `background` shorthand leaves out (`cover, initial`).
+ * What reads as set nothing: `initial`, which Chrome reads for a layer the page's `background` shorthand leaves out
+ * (`cover, initial`). CSS's own value written (`auto`, `repeat`, `0% 0%`) is a value: picked, it shows.
  */
-function isInitial(option: LayerOption, value: string): boolean {
+function isUnset(value: string): boolean {
   const v = value.trim().toLowerCase().replace(/\s+/g, " ");
-  if (v === "initial" || v === "initial initial") return true;
-  if (option === "size") return v === "auto" || v === "auto auto";
-  if (option === "repeat") return v === "repeat" || v === "repeat repeat";
-  return /^(?:0(?:%|px)? 0(?:%|px)?|left top|top left)$/.test(v);
+  return v === "initial" || v === "initial initial";
 }
 
 /**
@@ -63,7 +60,7 @@ function optionsOf(option: LayerOption, list: string, count: number): string[] {
   const parts = list.trim() ? splitTopLevel(list, ",").map((p) => p.trim()) : [];
   return Array.from({ length: count }, (_, i) => {
     const v = parts.length ? (parts[i % parts.length] as string) : "";
-    if (!v || isInitial(option, v)) return "";
+    if (!v || isUnset(v)) return "";
     return option === "position" ? presetPosition(v) : v;
   });
 }
@@ -91,11 +88,9 @@ export function writeLayers(entries: BgEntry[] | "none"): Record<string, string>
   for (const option of OPTION_NAMES) {
     const values = entries.map((e) => e[option]);
     const { property, initial } = OPTIONS[option];
-    out[property] = values.every((v) => !v)
-      ? ""
-      : values.every((v) => v === values[0])
-        ? (values[0] as string)
-        : values.map((v) => v || initial).join(", ");
+    // A layer that sets none takes CSS's own value in a list: `cover, auto`; all the same, one value.
+    const filled = values.map((v) => v || initial);
+    out[property] = values.every((v) => !v) ? "" : filled.every((v) => v === filled[0]) ? (filled[0] as string) : filled.join(", ");
   }
   return out;
 }

@@ -205,6 +205,20 @@ describe("background-image", () => {
     expect(changes).toEqual([["background-size", "cover"]]);
   });
 
+  it("CSS's own value picked shows as picked: auto, repeat", () => {
+    declared = { "background-image": 'url("a.jpg")' };
+    mount();
+    openChip();
+    pick(panel(), "size", "auto");
+    pick(panel(), "repeat", "repeat");
+    expect(changes).toEqual([
+      ["background-size", "auto"],
+      ["background-repeat", "repeat"],
+    ]);
+    expect(panel()?.querySelector('[role="combobox"][aria-label="size"]')?.textContent).toContain("auto");
+    expect(panel()?.querySelector('[role="combobox"][aria-label="repeat"]')?.textContent).toContain("repeat");
+  });
+
   it("layers that differ write a list, an entry per layer, CSS's own value where one sets none", () => {
     declared = { "background-image": 'url("a.jpg"), url("b.jpg")', "background-size": "cover" };
     mount();

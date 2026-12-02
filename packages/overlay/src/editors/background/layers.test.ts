@@ -6,7 +6,7 @@ const a = { type: "image" as const, url: "a.jpg" };
 const b = { type: "image" as const, url: "b.jpg" };
 
 describe("readLayers", () => {
-  it("gives each layer its entry of the longhands' lists, leaving out CSS's own values", () => {
+  it("gives each layer its entry of the longhands' lists, CSS's own values too", () => {
     const layers = readLayers(
       reader({
         "background-image": 'url("a.jpg"), url("b.jpg")',
@@ -18,7 +18,7 @@ describe("readLayers", () => {
     expect(layers).toEqual([
       { image: a, size: "cover", position: "center", repeat: "no-repeat" },
       // A shorter list repeats (CSS's way).
-      { image: b, size: "", position: "", repeat: "no-repeat" },
+      { image: b, size: "auto", position: "0% 0%", repeat: "no-repeat" },
     ]);
   });
 
@@ -57,6 +57,12 @@ describe("writeLayers", () => {
       "background-position": "",
       "background-repeat": "no-repeat, repeat",
     });
+  });
+
+  it("writes CSS's own value picked for one layer, and one value when it's every layer's", () => {
+    expect(writeLayers([{ ...entryOf(a), size: "auto" }])["background-size"]).toBe("auto");
+    expect(writeLayers([{ ...entryOf(a), size: "auto" }, entryOf(b)])["background-size"]).toBe("auto");
+    expect(writeLayers([{ ...entryOf(a), repeat: "repeat" }])["background-repeat"]).toBe("repeat");
   });
 
   it("writes none as background-image: none, with no size, position or repeat", () => {

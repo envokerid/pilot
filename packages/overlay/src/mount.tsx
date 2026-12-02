@@ -48,8 +48,9 @@ export interface PilotOptions {
   project?: string;
   /**
    * Play a sound at the moments of the handoff: changes sent, a job done and
-   * checked, the agent replying in a thread (or asking), something stuck; and
-   * the wheel's clicks while it's dragged (ScrubHandle).
+   * checked, the agent replying in a thread (or asking), something stuck; Mark
+   * as solved in a comment; and the drag handles' (ScrubHandle): the wheel's
+   * soft clicks, the dial's tap as it starts turning.
    * Default false. Synthesized in the browser (sounds/synth.ts); they play once
    * the page has had a click or a key since it loaded (browsers' autoplay rule).
    */

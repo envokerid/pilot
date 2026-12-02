@@ -38,6 +38,7 @@ import { draftFor, keepDraft } from "./drafts.ts";
 import { loadSelection, saveSelection } from "./selectionKeep.ts";
 import { loadSpot, saveSpot, type ToolbarSpot } from "./toolbarSpot.ts";
 import { useViewportWidth } from "./useViewportWidth.ts";
+import { playSound } from "../sounds/output.ts";
 
 interface AppProps {
   /** Pilot's Shadow DOM host, so the picker can ignore events from Pilot's own UI. */
@@ -810,6 +811,8 @@ export function App({ host, dev, nameAttributes, history, session, onReattach, o
                       dismiss();
                       // A little celebration, from Mark as solved (the widget is gone, so App draws it).
                       if (from) setBursts((all) => [...all, { key: ++burstKey.current, from }]);
+                      // And its sound, with mountPilot's `sounds` (the button or Option+Enter alike).
+                      playSound("solved");
                     }
                   : undefined
               }

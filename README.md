@@ -77,7 +77,7 @@ mountPilot({
   launch: false,                  // true: open on load
   nameAttributes: ["data-block"], // attributes your project names elements with
   project: "my-app",              // your package.json's name: npx usepilot runs for its own project's pages
-  sounds: true,                   // sounds when changes are sent, done, replied to or stuck, and wheel clicks. Default false
+  sounds: true,                   // sounds for sent, done, replies, stuck, solved, and dragging values. Default false
 });
 ```
 

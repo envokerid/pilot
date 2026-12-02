@@ -2,7 +2,7 @@
 import { h, render } from "preact";
 import { act } from "preact/test-utils";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { degreesOf, ScrubHandle, recoil, wheelClicks } from "./ScrubHandle.tsx";
+import { degreesOf, ScrubHandle, recoil, wheelClicks, dialStarts } from "./ScrubHandle.tsx";
 
 const DEG_PER_PX = 22 / 3;
 
@@ -44,6 +44,15 @@ describe("wheelClicks", () => {
   it("clicks per line while the number is held at a limit", () => {
     expect(wheelClicks(null, true, lines(-1, -2))).toBe(true);
     expect(wheelClicks(null, true, lines(-2, -2))).toBe(false);
+  });
+});
+
+describe("dialStarts", () => {
+  it("is the drag's first change only, never again after a pause, nor a move without a change", () => {
+    expect(dialStarts(5, false)).toBe(true);
+    expect(dialStarts(30, true)).toBe(false);
+    expect(dialStarts(2000, true)).toBe(false);
+    expect(dialStarts(null, false)).toBe(false);
   });
 });
 

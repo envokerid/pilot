@@ -7,14 +7,16 @@ import "../../../packages/overlay/src/ui/styles/tokens.css";
 import "../../../packages/overlay/src/ui/components/ScrubHandle/ScrubHandle.css";
 
 // The sounds page (sounds.html): each of Pilot's sounds, to listen to while tuning them in sounds/synth.ts, and
-// Pilot's own wheel (ScrubHandle) to drag for its clicks.
+// Pilot's own wheel and dial (ScrubHandle) to drag for their clicks.
 
 const WHEN: Record<SoundName, string> = {
   sent: "Changes sent: Send, a comment, a task",
   done: "A job is done, checked, and its changes are in the code",
   reply: "The agent replied in a thread, asked something, or brought versions",
   stuck: "Something's stuck with jobs waiting: Pilot not running, the agent failed or went quiet",
-  tick: "The wheel, dragged: a line turns past its middle",
+  solved: "Mark as solved in a comment (or Option+Enter), with its confetti",
+  wheel: "The wheel, dragged: the number changes (every one when slow, about one per line faster)",
+  dial: "The dial (an angle), dragged: once, as it starts turning",
 };
 
 const player = new SoundPlayer();
@@ -60,4 +62,32 @@ function Wheel() {
   );
 }
 
-render(<Wheel />, document.getElementById("wheel") as HTMLElement);
+/** An angle with Pilot's dial, as rotate's field: no limits, Shift snaps to 45deg. */
+function Dial() {
+  const [value, setValue] = useState(30);
+  const start = useRef(30);
+  return (
+    <div class="wheel-demo">
+      <span class="scrub-field">
+        <input value={`${value}deg`} readOnly />
+        <ScrubHandle
+          degrees={value}
+          onStart={() => {
+            start.current = value;
+            return true;
+          }}
+          onScrub={(steps) => setValue(start.current + steps)}
+        />
+      </span>
+      <span>Drag the dial: an angle, Shift snaps to 45deg</span>
+    </div>
+  );
+}
+
+render(
+  <>
+    <Wheel />
+    <Dial />
+  </>,
+  document.getElementById("wheel") as HTMLElement,
+);

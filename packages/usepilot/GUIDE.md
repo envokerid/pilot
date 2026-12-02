@@ -166,7 +166,7 @@ With **Select** on, **double-click** a text to edit it in place. **Enter** is do
 - A new change or comment on an element with a job on it **waits** ("Queued") and goes once that job is done, so two jobs never edit the same element at once.
 - **Pilot checks the page** when the agent is done. What landed stops being previewed. What didn't goes back to the agent once; after that, Pilot accepts what the code gives. To insist on a value, edit it again and Send.
 - The agent writes your changes in the project's own way (Tailwind classes, CSS modules, tokens…), never as inline styles.
-- **Sounds**, if you want them: add `sounds: true` where your app loads Pilot ([options](#commands-and-options)). Pilot then plays a short sound when changes are sent, when a job is done, when the agent replies or asks you something, and when something's stuck. Dragging a field's wheel clicks as it turns; dragged slowly, it clicks on every value. After a reload, they play once you've clicked or typed on the page.
+- **Sounds**, if you want them: add `sounds: true` where your app loads Pilot ([options](#commands-and-options)). Pilot then plays a short sound when changes are sent, when a job is done, when the agent replies or asks you something, when something's stuck, and when you mark a comment as solved. Dragging a field's wheel clicks softly as it turns; dragged slowly, it clicks on every value. An angle's dial taps once as you start turning it. After a reload, they play once you've clicked or typed on the page.
 
 ## Comments
 
@@ -284,6 +284,6 @@ mountPilot({
   launch: false,                  // true: open on load
   nameAttributes: ["data-block"], // attributes your project names elements with
   project: "my-app",              // your package.json's name: npx usepilot runs for its own project's pages
-  sounds: true,                   // sounds when changes are sent, done, replied to or stuck, and wheel clicks. Default false
+  sounds: true,                   // sounds for sent, done, replies, stuck, solved, and dragging values. Default false
 });
 ```

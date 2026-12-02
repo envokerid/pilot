@@ -148,6 +148,16 @@ export function wheelClicks(sinceStep: number | null, held: boolean, lines: { be
   return held && lines.now !== lines.before;
 }
 
+/**
+ * Whether a dial's change of angle is the turn starting, its one sound (a soft tap, then nothing while it turns,
+ * the owner's pick): its first change of the drag only (`turned`, false; `sinceStep` null: no change on this
+ * move). A pause mid-drag doesn't start it again: it taps once per drag (the owner's call: a tap after every
+ * pause, tried first, was annoying).
+ */
+export function dialStarts(sinceStep: number | null, turned: boolean): boolean {
+  return sinceStep !== null && !turned;
+}
+
 function reducedMotion(): boolean {
   try {
     return matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -245,6 +255,8 @@ export function ScrubHandle({ onStart, onScrub, degrees }: ScrubHandleProps) {
     let line = Math.round(turn.current / SPACING);
     let clickedLine = line;
     let steppedAt = e.timeStamp;
+    // A dial: whether its angle changed yet in this drag (dialStarts).
+    let turned = false;
 
     const move = (m: PointerEvent) => {
       if (m.pointerId !== pointer) return;
@@ -270,10 +282,14 @@ export function ScrubHandle({ onStart, onScrub, degrees }: ScrubHandleProps) {
       const nowLine = Math.round(turn.current / SPACING);
       const clicks = wheelClicks(sinceStep, past !== 0, { before: line, now: nowLine, clicked: clickedLine });
       line = nowLine;
-      if (clicks && m.timeStamp - lastTick >= TICK_GAP_MS) {
+      // The dial taps once as it starts turning (dialStarts); the wheel clicks its detents (wheelClicks).
+      if (startDegrees != null) {
+        if (dialStarts(sinceStep, turned)) playSound("dial");
+        if (sinceStep !== null) turned = true;
+      } else if (clicks && m.timeStamp - lastTick >= TICK_GAP_MS) {
         lastTick = m.timeStamp;
         clickedLine = nowLine;
-        playSound("tick");
+        playSound("wheel");
       }
     };
     const up = (u: PointerEvent) => {

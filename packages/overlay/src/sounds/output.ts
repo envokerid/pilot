@@ -1,6 +1,6 @@
 import type { SoundName, SoundPlayer } from "./synth.ts";
 
-// Where Pilot's UI plays a sound from (the wheel's clicks, ScrubHandle): the player mountPilot made when it was
+// Where Pilot's UI plays a sound from (the drag handles', ScrubHandle; Mark as solved, App): the player mountPilot made when it was
 // asked for sounds (mountPilot({ sounds: true })), else nothing. One per page, as Pilot is.
 
 let player: SoundPlayer | null = null;

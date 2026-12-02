@@ -2,12 +2,14 @@
 // load, nothing taken from the host app. One family of soft bell tones: Sent rises, Done resolves upward, Reply
 // calls downward ("bing-bong", the cabin's call), Stuck is lower and duller. Each is under a second.
 // The project owner's: approved as they are. The notes, timbres and levels are all here; ask before changing them.
-// And the wheel's (ScrubHandle), while it's dragged: a short click per line that turns past its middle, like the
-// iOS timer picker. The owner's, approved.
+// Solved, the designer's Mark as solved, goes with its confetti: a soft puff, then a quick retro sparkle up
+// (C6, E6, G6), shorter and brighter than Done's bells. Pending the owner's review.
+// And the drag handles' (ScrubHandle): the wheel's detents while it's dragged (`wheel`), and the dial's one tap as
+// it starts turning (`dial`). The owner's picks, after trying others (handoff.md, *Sounds*).
 
-export type SoundName = "sent" | "done" | "reply" | "stuck" | "tick";
+export type SoundName = "sent" | "done" | "reply" | "stuck" | "solved" | "wheel" | "dial";
 
-export const SOUND_NAMES: readonly SoundName[] = ["sent", "done", "reply", "stuck", "tick"];
+export const SOUND_NAMES: readonly SoundName[] = ["sent", "done", "reply", "stuck", "solved", "wheel", "dial"];
 
 /** The level of every sound: quiet, as they play while the designer works. */
 const VOLUME = 0.22;
@@ -57,10 +59,27 @@ const SOUNDS: Record<SoundName, Tone[]> = {
     { freq: 392, at: 0, decay: 0.45, gain: 0.8, type: "triangle", partials: [[2, 0.12]] },
     { freq: 329.63, at: 0.2, decay: 0.7, gain: 0.8, type: "triangle", partials: [[2, 0.12]] },
   ],
-  // A line of the wheel turning past its middle: a dry click, noise for its body and a high blip for its pitch.
-  tick: [
-    { freq: 3400, at: 0, decay: 0.022, gain: 0.55, attack: 0.001, noise: 1.6, jitter: 0.05 },
-    { freq: 2100, at: 0, decay: 0.014, gain: 0.18, attack: 0.001, jitter: 0.05 },
+  // Mark as solved, with its confetti: a soft puff of noise, then three quick, light notes up while the pieces fly
+  // (C6, E6, G6), their retro, chiptune feel the owner's favorite. The designer's own close of a thread: brighter
+  // and shorter than Done's two bells, which are the agent's work landing. (A low thump under the puff, the first
+  // try, went: the owner's call, it muddied the retro feel.)
+  solved: [
+    { freq: 1300, at: 0, decay: 0.05, gain: 0.35, attack: 0.002, noise: 0.8 },
+    { freq: 1046.5, at: 0.05, decay: 0.22, gain: 0.32, partials: [[2, 0.1]] },
+    { freq: 1318.5, at: 0.1, decay: 0.24, gain: 0.3, partials: [[2, 0.1]] },
+    { freq: 1568, at: 0.15, decay: 0.4, gain: 0.32, partials: [[2, 0.1]] },
+  ],
+  // The wheel's detents, as a real knob's (a volume knob with fine steps): a tiny, muffled click, low and dark,
+  // its body a narrow band of noise and a faint low thump under it. Very subtle. (A dry, high tick, the first
+  // try, was the owner's to replace.)
+  wheel: [
+    { freq: 950, at: 0, decay: 0.012, gain: 0.13, attack: 0.0015, noise: 2.2, jitter: 0.06 },
+    { freq: 420, at: 0, decay: 0.014, gain: 0.05, attack: 0.002, jitter: 0.03 },
+  ],
+  // The dial starting to turn: one soft, low tap, as a knob giving way under the fingers, then nothing.
+  dial: [
+    { freq: 300, to: 240, glide: 0.05, at: 0, decay: 0.08, gain: 0.22, attack: 0.004 },
+    { freq: 700, at: 0, decay: 0.03, gain: 0.08, attack: 0.003, noise: 1 },
   ],
 };
 
@@ -88,8 +107,8 @@ export class SoundPlayer {
     if (!context || !this.output) return;
     // Not unlocked yet (no gesture since the page loaded): this one is skipped, never queued to play late.
     if (context.state !== "running") return;
-    // The wheel's clicks at once, with the pointer; the others a moment ahead, so their notes keep time.
-    const start = context.currentTime + (name === "tick" ? 0 : 0.01);
+    // The handles' at once, with the pointer; the others a moment ahead, so their notes keep time.
+    const start = context.currentTime + (name === "wheel" || name === "dial" ? 0 : 0.01);
     for (const tone of SOUNDS[name]) this.tone(context, this.output, start, tone);
   }
 

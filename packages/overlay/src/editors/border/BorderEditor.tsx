@@ -2,7 +2,7 @@ import { useRef, useState } from "preact/hooks";
 import { joinColor, splitColor } from "../../css/colors.ts";
 import { ColorPicker, pickerPlace } from "../../ui/components/ColorPicker/ColorPicker.tsx";
 import { BORDER_STYLE_VALUES } from "../../css/properties.ts";
-import { displayValue, parseValue } from "../../css/values.ts";
+import { bareToken, displayValue, parseValue } from "../../css/values.ts";
 import { Icon, type IconName } from "../../ui/components/Icon/Icon.tsx";
 import { Tooltip } from "../../ui/components/Tooltip/Tooltip.tsx";
 import { PropertyInputText } from "../../ui/components/PropertyInputText/PropertyInputText.tsx";
@@ -152,6 +152,10 @@ function BorderLine({
   const drawnStyle = shown("style");
   const style = isFromReset(props, styleProperty) ? "" : drawnStyle;
   const color = shown("color");
+  // The color's tooltip: as the color field shows it (its hex, or the token's name), the opacity after it below 100.
+  const colorParts = splitColor(color);
+  const colorText = mixedAt("color") ? MIXED : color ? bareToken(colorParts.color) : "currentcolor";
+  const colorOpacity = !mixedAt("color") && colorParts.opacity !== null && colorParts.opacity < 100 ? `${colorParts.opacity}%` : undefined;
   const name = all ? "border" : `border ${where}`;
   // The swatch opens the color picker.
   const [picking, setPicking] = useState(false);
@@ -206,28 +210,29 @@ function BorderLine({
           }
           onChange={(next) => (next !== style || mixedAt("style")) && write("style", next)}
         />
-        <button
-          type="button"
-          class="border-color field-box"
-          ref={colorRef}
-          aria-label={`${name} color`}
-          aria-expanded={picking}
-          title={mixedAt("color") ? MIXED : color || "currentcolor"}
-          tabIndex={-1}
-          onMouseDown={(e) => e.preventDefault()}
-          onClick={() => setPicking(!picking)}
-        >
-          {/* The element's color: `currentColor` here would be Pilot's own text color, not the element's. */}
-          <span class="color-preview" style={{ "--_color": shownColor(props.element, splitColor(color).color, computedColor) }} />
-        </button>
+        <Tooltip text={picking ? "" : colorText} aside={colorOpacity} block>
+          <button
+            type="button"
+            class="border-color field-box"
+            ref={colorRef}
+            aria-label={`${name} color`}
+            aria-expanded={picking}
+            tabIndex={-1}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => setPicking(!picking)}
+          >
+            {/* The element's color: `currentColor` here would be Pilot's own text color, not the element's. */}
+            <span class="color-preview" style={{ "--_color": shownColor(props.element, colorParts.color, computedColor) }} />
+          </button>
+        </Tooltip>
       </div>
       {/* Outside the line: the line's styles (its parts' corners) mustn't reach the picker's fields. */}
       {picking && (
         <ColorPicker
           property={at.color}
-          color={splitColor(color).color}
+          color={colorParts.color}
           computed={computedColor}
-          opacity={splitColor(color).opacity}
+          opacity={colorParts.opacity}
           onPick={(next, o, gesture) => write("color", joinColor(next, o), gesture)}
           onRevert={(gesture) => props.onRevert?.(at.color, gesture)}
           onClose={() => setPicking(false)}

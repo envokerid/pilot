@@ -22,6 +22,21 @@ describe("readLayers", () => {
     ]);
   });
 
+  it("reads Chrome's `initial` for a layer a page's shorthand leaves out as nothing set", () => {
+    const layers = readLayers(
+      reader({
+        "background-image": 'url("a.jpg"), url("b.jpg")',
+        "background-size": "cover, initial",
+        "background-position": "center center, initial",
+        "background-repeat": "no-repeat, initial",
+      }),
+    );
+    expect(layers).toEqual([
+      { image: a, size: "cover", position: "center", repeat: "no-repeat" },
+      { image: b, size: "", position: "", repeat: "" },
+    ]);
+  });
+
   it("reads none as none, and nothing as no layers", () => {
     expect(readLayers(reader({ "background-image": "none" }))).toBe("none");
     expect(readLayers(reader({}))).toEqual([]);

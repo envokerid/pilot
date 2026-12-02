@@ -278,6 +278,22 @@ describe("a shorthand's implicit reset", () => {
     expect(resolve("text-decoration-color", undefined, [own, later])).toBeNull();
   });
 
+  it("background-position comes from its -x and -y lists, which Chrome reads right for a shorthand's layers", () => {
+    const layers = rule("background: url(a.jpg) center / cover, url(b.jpg) #000;", {
+      "background-position": "center center",
+      "background-position-x": "center, initial",
+      "background-position-y": "center, initial",
+    });
+    expect(resolve("background-position", undefined, [layers])?.value).toBe("center center, initial");
+    // A color alone: the position is the shorthand's implicit reset, nothing declared.
+    const color = rule("background: #000;", {
+      "background-position": "initial",
+      "background-position-x": "initial",
+      "background-position-y": "initial",
+    });
+    expect(resolve("background-position", undefined, [color])).toBeNull();
+  });
+
   it("initial written by the page is declared", () => {
     const written = rule("text-decoration-color: initial;", { "text-decoration-color": "initial" });
     expect(resolve("text-decoration-color", undefined, [written])?.value).toBe("initial");

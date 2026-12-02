@@ -154,6 +154,8 @@ interface Source {
    * backgroundColor).
    */
   pick?: (text: string) => string | null;
+  /** Reads the value from the declarations itself, when CSSOM's own reading of `property` is wrong (see positionOf). */
+  read?: (style: CSSStyleDeclaration) => string;
 }
 
 export function sourcesOf(property: string): Source[] {
@@ -162,7 +164,8 @@ export function sourcesOf(property: string): Source[] {
   if (property === "background-color") return [{ property }, { property: "background", pick: backgroundColor }];
   if (property in BACKGROUND_PARTS) {
     const part = BACKGROUND_PARTS[property] as BackgroundPart;
-    return [{ property }, { property: "background", pick: (text) => backgroundPart(text, part) }];
+    const own: Source = part === "position" ? { property, read: positionOf } : { property };
+    return [own, { property: "background", pick: (text) => backgroundPart(text, part) }];
   }
   const box = property.match(/^(padding|margin)-(top|right|bottom|left)$/);
   if (box) {
@@ -238,6 +241,22 @@ const BACKGROUND_PARTS: Record<string, BackgroundPart> = {
   "background-repeat": "repeat",
 };
 const PART_INITIAL: Record<Exclude<BackgroundPart, "image">, string> = { size: "auto", position: "0% 0%", repeat: "repeat" };
+
+/**
+ * background-position as declared, from its -x and -y lists: Chrome reads the longhand wrong when a layer of the
+ * page's `background` shorthand doesn't set one (`url(a) center, url(b)` reads as `center center`, the -x and -y
+ * lists `center, initial`). A layer's `initial` in both stays `initial`; one reset in both alone is the shorthand's
+ * implicit reset (`initial`, isImplicitReset).
+ */
+function positionOf(style: CSSStyleDeclaration): string {
+  const x = style.getPropertyValue("background-position-x").trim();
+  const y = style.getPropertyValue("background-position-y").trim();
+  if (!x || !y) return style.getPropertyValue("background-position");
+  const xs = splitTopLevel(x, ",").map((v) => v.trim());
+  const ys = splitTopLevel(y, ",").map((v) => v.trim());
+  if (xs.length !== ys.length) return style.getPropertyValue("background-position");
+  return xs.map((v, i) => (v === "initial" && ys[i] === "initial" ? "initial" : `${v} ${ys[i]}`)).join(", ");
+}
 
 const IMAGE_FUNCTION = /^(?:url|(?:repeating-)?(?:linear|radial|conic)-gradient|-webkit-image-set|image-set|cross-fade|element|paint)\(/i;
 const REPEAT = /^(?:repeat-x|repeat-y|repeat|space|round|no-repeat)$/i;
@@ -443,7 +462,7 @@ export function resolve(
   const sources = sourcesOf(property);
   const read = (style: CSSStyleDeclaration) => {
     for (const source of sources) {
-      const text = style.getPropertyValue(source.property).trim();
+      const text = (source.read ? source.read(style) : style.getPropertyValue(source.property)).trim();
       if (!text) continue;
       const value = source.pick ? source.pick(text) : source.side ? pickSide(text, source.side) : text;
       if (value) {

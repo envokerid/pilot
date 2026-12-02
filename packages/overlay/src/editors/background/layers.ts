@@ -34,9 +34,13 @@ export interface BgEntry {
 /** A layer of an image alone. */
 export const entryOf = (image: BgLayer): BgEntry => ({ image, size: "", position: "", repeat: "" });
 
-/** What reads as set nothing: CSS's own value, however it's written (`auto auto`, `left top`, `repeat repeat`). */
+/**
+ * What reads as set nothing: CSS's own value, however it's written (`auto auto`, `left top`, `repeat repeat`), and
+ * `initial`, which Chrome reads for a layer the page's `background` shorthand leaves out (`cover, initial`).
+ */
 function isInitial(option: LayerOption, value: string): boolean {
   const v = value.trim().toLowerCase().replace(/\s+/g, " ");
+  if (v === "initial" || v === "initial initial") return true;
   if (option === "size") return v === "auto" || v === "auto auto";
   if (option === "repeat") return v === "repeat" || v === "repeat repeat";
   return /^(?:0(?:%|px)? 0(?:%|px)?|left top|top left)$/.test(v);

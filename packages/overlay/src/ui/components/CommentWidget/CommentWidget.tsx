@@ -3,6 +3,7 @@ import {
   attachmentKind,
   attachmentType,
   type CommentAction,
+  type ElementTarget,
   type ProjectComponent,
   type ProjectSkill,
   type PropChange,
@@ -77,6 +78,12 @@ interface CommentWidgetProps {
    * pills reach what a comment can't).
    */
   onAdjust?(): void;
+  /**
+   * What the agent added, under its latest reply (ThreadMessage.added):
+   * Show in DOM selects it, shown on the page or not, and opens the DOM tree
+   * on it, Comment still on (the comment box opens on it).
+   */
+  onShowAdded?(added: ElementTarget[]): void;
   /**
    * Sends the comment: its words, the files attached, and the action picked
    * from the `/` menu (Make responsive) or the agent's skill picked there;
@@ -219,6 +226,7 @@ export function CommentWidget({
   onSend,
   onResolve,
   onAdjust,
+  onShowAdded,
   onClose,
   autoFocus = true,
   agentOn = true,
@@ -787,11 +795,18 @@ export function CommentWidget({
                           ))}
                         </div>
                       ) : null}
-                      {/* The latest reply to a job that changed the look: adjust it by hand (not on a question, its answers are there, a props list, or Pilot's "Stopped"). A reply whose run was refused something the designer can allow has only the request for their agent, copied, never shown: allowing it and asking again is the next step, not tweaking a run that couldn't do it all. */}
+                      {/* The latest reply to a job that changed the look: adjust it by hand (not on a question, its answers are there, a props list, or Pilot's "Stopped"). A reply whose run was refused something the designer can allow has only the request for their agent, copied, never shown: allowing it and asking again is the next step, not tweaking a run that couldn't do it all. The same reply, once its job added elements: show them, selected, in the DOM tree. */}
                       {(() => {
-                        const adjust = onAdjust && i === count - 1 && m.restyled && !m.allow && !m.choices?.length && !m.propList && !m.early && !m.stopped;
-                        return adjust || m.allow ? (
+                        const latestDone = i === count - 1 && !m.allow && !m.choices?.length && !m.propList && !m.early && !m.stopped;
+                        const adjust = onAdjust && latestDone && m.restyled;
+                        const added = onShowAdded && latestDone && m.added?.length ? m.added : null;
+                        return adjust || added || m.allow ? (
                           <div class="choices">
+                            {added && (
+                              <button type="button" class="choice" data-secondary onMouseDown={(e) => e.preventDefault()} onClick={() => onShowAdded?.(added)}>
+                                Show in DOM
+                              </button>
+                            )}
                             {adjust && (
                               <button type="button" class="choice" data-secondary onMouseDown={(e) => e.preventDefault()} onClick={onAdjust}>
                                 Edit manually

@@ -402,6 +402,27 @@ describe("PilotSession", () => {
     expect(reply()).toMatchObject({ text: "Padding is 20px now.", restyled: true });
   });
 
+  it("Show in DOM: a reply notes what its job added around the element, once it's on the page, and nothing otherwise", async () => {
+    vi.useFakeTimers();
+    const s = session();
+    hub().emit({ type: "agents", agents: [agent], waiting: 1 });
+    const reply = () => s.threadFor(el)?.messages.at(-1);
+    // A change that adds nothing (classes are restyling, not adding).
+    const first = s.comment(el, "Make it blue").job as { id: string };
+    el.classList.add("blue");
+    hub().emit({ type: "job", job: job({ id: first.id, status: "done", agent, notes: "Blue now." }) });
+    await vi.advanceTimersByTimeAsync(11_000);
+    expect(reply()?.added).toBeUndefined();
+    // Three empty spans, which hot reload brings a moment after the reply: noted, though they don't show.
+    const second = s.comment(el, "Add 3 children, spans, no style").job as { id: string };
+    hub().emit({ type: "job", job: job({ id: second.id, status: "done", agent, notes: "Added 3 spans." }) });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(reply()?.added).toBeUndefined();
+    for (let i = 0; i < 3; i++) el.append(document.createElement("span"));
+    await vi.advanceTimersByTimeAsync(600);
+    expect(reply()?.added?.map((t) => t.tag)).toEqual(["span", "span", "span"]);
+  });
+
   it("a comment goes to the agent at once, with its thread; the agent's notes come back as its reply", async () => {
     vi.useFakeTimers();
     const s = session();

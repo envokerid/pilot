@@ -818,6 +818,20 @@ export function App({ host, dev, nameAttributes, history, session, onReattach, o
               }
               // Adjust by hand: Select keeps the selection (the thread's elements), so the dialog opens on them.
               onAdjust={() => setTool("select")}
+              // What the agent added (shown or not): all of it selected, and the DOM tree open on it. Comment stays on (the
+              // owner's call: a thread got here, so the comment box opens on them; Select is the designer's to pick).
+              onShowAdded={(added) => {
+                const found = added.map((t) => findTarget(t)).filter(isEditable);
+                const [first, ...rest] = found;
+                if (!first) return;
+                onReattach?.();
+                // The window only, never the page's own containers (dom/reveal.ts).
+                void revealInWindow(first);
+                setSelected((prev) => ({ element: first, key: (prev?.key ?? 0) + 1, from: "dom" }));
+                setOthers(rest);
+                setLatest(first);
+                setDomOpen(true);
+              }}
               onClose={dismiss}
               autoFocus={selected.from !== "dom"}
             />

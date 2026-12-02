@@ -512,6 +512,7 @@ function formatComment(changeSet: ChangeSet, request: CommentRequest): string {
     several > 1 ? "- Change only what the comment is about, on each of these elements." : "- Change only what the comment is about.",
     `- ${sharedCode()}`,
     "- **A question, not a change:** answer it, and change nothing.",
+    "- **Elements you add that won't show on the page as it is now** (empty, or shown only in a state: a closed menu's items, a tooltip on hover, a closed dialog): say in your reply what makes them show. Pilot offers the designer a button that selects what you added.",
     latest?.skill
       ? "- **Your notes are your reply in the designer's thread:** reply as the skill says (findings, a report, options to pick from), as long as it needs to be. Markdown shows (lists, bold, inline `code`, code blocks); headings show as bold lines."
       : "- **Your notes are your reply in the designer's thread, a small chat box for quick design back-and-forth:** keep it concise, like a chat message: what you changed, or your answer, or what you need from them, in a few short sentences at most. No headings, and not a report: the designer sees the result on the page.",

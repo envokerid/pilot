@@ -176,6 +176,7 @@ With **Select** on, **double-click** a text to edit it in place. **Enter** is do
 - Each element has a **thread**: the agent replies in it, and you can reply to follow up ("a bit more"): the agent remembers the thread.
 - A thread with a reply to read shows a **comment icon** on its element and counts on the Comment button.
 - **Edit manually**, under a reply that changed the element's look, switches to Select with those elements selected, to fine-tune what the agent chose. A reply with **Copy instructions** doesn't have it: allow what was refused and ask again first.
+- **Show in DOM**, under a reply whose job added elements to the page, selects what was added and opens the DOM tree on it, with the comment box on it (switch to Select to edit it), even when it doesn't show on the page (empty, or only in a state, like a closed menu's items). The agent says in its reply what makes it show.
 - **Mark as solved** (or Option+Enter) closes the thread.
 - **Stop** (beside send) cancels the job while the agent works.
 

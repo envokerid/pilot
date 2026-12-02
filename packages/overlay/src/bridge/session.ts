@@ -4,6 +4,7 @@ import { hasCss, subjectLast, validSelector, wordsKey } from "../edits/condition
 import { checkWidths, problemLines, snapshotAt, type StyleSnapshot, widthsToCheck } from "../checks/widths.ts";
 import { auditAccessibility, type Boxes, layoutChanges } from "../checks/a11y.ts";
 import { stressTest } from "../checks/stress.ts";
+import { addedSince, type Around, aroundOf } from "../dom/added.ts";
 import { componentProps } from "../dom/component.ts";
 import { similarOf } from "../dom/similar.ts";
 import { type ChangeCounts, countChanges } from "../ui/changesLabel.ts";
@@ -76,6 +77,8 @@ export interface JobRecord {
   error?: JobError;
   /** A thread's job: how its elements looked when it was sent (edits/look.ts), to tell whether the agent changed it. */
   look?: Array<Look | null>;
+  /** A thread's job: what was around its elements when it was sent (dom/added.ts), to tell what the agent added. */
+  around?: Around;
   /** What the designer can ask their agent to allow (Job.allow): copied from its reply. */
   allow?: string;
   /**
@@ -144,6 +147,13 @@ export type ThreadMessage = Omit<CommentMessage, "attachments"> & {
    * what it chose. Not for a reply that changed nothing the dialog edits.
    */
   restyled?: boolean;
+  /**
+   * The agent's reply, once its job added elements to the page (see
+   * watchAdded), the outermost of them: Show in DOM shows under it, and
+   * selects them, shown or not (empty, or only in a state). Found again by
+   * their targets after a reload.
+   */
+  added?: ElementTarget[];
   /**
    * The run was refused an MCP server or a site the designer can allow: the
    * request for their agent's chat (Job.allow), copied by the reply's Copy
@@ -237,6 +247,8 @@ export class PilotSession {
   /** The element each comment thread is on, the same way. */
   private threadElements = new Map<string, Element>();
   private timers = new Set<ReturnType<typeof setTimeout>>();
+  /** A thread's job: the elements around its ones when it was sent, while the page isn't reloaded (see aroundOf). */
+  private present = new Map<string, WeakSet<Element>>();
 
   constructor(
     private readonly history: EditHistory,
@@ -750,6 +762,7 @@ export class PilotSession {
     if (thread.messages.some((m) => m.replyTo === job.id)) return;
     this.patchThread(thread.id, { messages: [...thread.messages, reply] });
     this.watchLook(thread.id, job);
+    this.watchAdded(thread.id, job);
   }
 
   /**
@@ -772,6 +785,35 @@ export class PilotSession {
         const thread = this.threads.find((t) => t.id === threadId);
         if (!thread) return;
         return this.patchThread(threadId, { messages: thread.messages.map((m) => (m.from === "agent" && m.replyTo === job.id ? { ...m, restyled: true } : m)) });
+      }
+      if (Date.now() >= until) return;
+      const t = setTimeout(() => {
+        this.timers.delete(t);
+        look();
+      }, LOOK_EVERY);
+      this.timers.add(t);
+    };
+    look();
+  }
+
+  /**
+   * After a thread's reply: whether its job added elements to the page,
+   * once the code is on it (as watchLook, every LOOK_EVERY up to
+   * LOOK_WAIT). The first time something was added, the reply notes it
+   * (`added`, the outermost elements): Show in DOM shows under it.
+   */
+  private watchAdded(threadId: string, job: JobRecord): void {
+    const around = job.around;
+    if (!around) return;
+    const present = this.present.get(job.id);
+    const until = Date.now() + LOOK_WAIT;
+    const look = () => {
+      const added = addedSince(around, present);
+      if (added.length) {
+        const thread = this.threads.find((t) => t.id === threadId);
+        if (!thread) return;
+        const targets = added.map(describeElement);
+        return this.patchThread(threadId, { messages: thread.messages.map((m) => (m.from === "agent" && m.replyTo === job.id ? { ...m, added: targets } : m)) });
       }
       if (Date.now() >= until) return;
       const t = setTimeout(() => {
@@ -824,7 +866,14 @@ export class PilotSession {
     }
     const job: JobRecord = { id, changeSet, status: "queued", createdAt: new Date().toISOString(), ...(hold ? { precheck: true } : {}) };
     // A thread's job (a comment, a task): how its elements look now, for its reply (see watchLook).
-    if (changeSet.request) job.look = looksOf(this.history, requestTargets(changeSet.request).map((t) => findTarget(t)));
+    if (changeSet.request) {
+      const elements = requestTargets(changeSet.request).map((t) => findTarget(t));
+      job.look = looksOf(this.history, elements);
+      // And what's around them, for what it adds (see watchAdded).
+      const { around, present } = aroundOf(elements);
+      job.around = around;
+      this.present.set(id, present);
+    }
     this.jobs = [...this.jobs, job];
     this.save();
     // Held: it goes once Pilot's own test is in its prompt (see precheck).

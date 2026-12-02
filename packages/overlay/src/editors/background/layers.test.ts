@@ -22,11 +22,6 @@ describe("readLayers", () => {
     ]);
   });
 
-  it("reads a shorthand the browser didn't take apart (a var() in it) from its text", () => {
-    const layers = readLayers(reader({ background: 'url("a.jpg") center / cover no-repeat, var(--fill)' }));
-    expect(layers).toEqual([{ image: a, size: "cover", position: "center", repeat: "no-repeat" }]);
-  });
-
   it("reads none as none, and nothing as no layers", () => {
     expect(readLayers(reader({ "background-image": "none" }))).toBe("none");
     expect(readLayers(reader({}))).toEqual([]);
@@ -56,18 +51,6 @@ describe("writeLayers", () => {
       "background-position": "",
       "background-repeat": "",
     });
-  });
-});
-
-describe("writeLayers, whole", () => {
-  it("writes CSS's own value where no layer sets one, and none for no layers", () => {
-    expect(writeLayers([{ ...entryOf(a), size: "cover" }], { whole: true })).toEqual({
-      "background-image": 'url("a.jpg")',
-      "background-size": "cover",
-      "background-position": "0% 0%",
-      "background-repeat": "repeat",
-    });
-    expect(writeLayers([], { whole: true })["background-image"]).toBe("none");
   });
 });
 

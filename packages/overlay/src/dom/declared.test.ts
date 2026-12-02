@@ -7,6 +7,7 @@ import {
   isFromReset,
   matchedRules as matchedRulesFor,
   backgroundColor,
+  backgroundPart,
   pickSide,
   resolve,
   sourcesOf,
@@ -289,6 +290,16 @@ describe("background-color out of a background shorthand", () => {
     expect(backgroundColor("url(a.png), var(--color-brand)")).toBe("var(--color-brand)");
     expect(backgroundColor("var(--a) var(--b)")).toBeNull();
     expect(backgroundColor("url(a.png)")).toBeNull();
+  });
+
+  it("reads a layer longhand's part out of a background shorthand CSSOM can't expand", () => {
+    const text = 'url("a.jpg") center / cover no-repeat, linear-gradient(red, blue) var(--surface)';
+    expect(backgroundPart(text, "image")).toBe('url("a.jpg"), linear-gradient(red, blue)');
+    expect(backgroundPart(text, "size")).toBe("cover, auto");
+    expect(backgroundPart(text, "position")).toBe("center, 0% 0%");
+    expect(backgroundPart(text, "repeat")).toBe("no-repeat, repeat");
+    expect(backgroundPart("var(--surface)", "image")).toBeNull();
+    expect(backgroundPart('url("a.jpg") var(--surface)', "size")).toBeNull();
   });
 
   it("is where background-color reads from, after itself", () => {

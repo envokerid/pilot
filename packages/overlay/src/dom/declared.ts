@@ -160,6 +160,10 @@ export function sourcesOf(property: string): Source[] {
   // `background: var(--color-brand)` (CSSOM leaves background-color empty, the var() unresolved). Each
   // background longhand gets its part this way as its editor comes (image, position, size…).
   if (property === "background-color") return [{ property }, { property: "background", pick: backgroundColor }];
+  if (property in BACKGROUND_PARTS) {
+    const part = BACKGROUND_PARTS[property] as BackgroundPart;
+    return [{ property }, { property: "background", pick: (text) => backgroundPart(text, part) }];
+  }
   const box = property.match(/^(padding|margin)-(top|right|bottom|left)$/);
   if (box) {
     const [, kind, side] = box as unknown as [string, string, Side];
@@ -223,6 +227,48 @@ export function backgroundColor(text: string): string | null {
   if (colors.length === 1) return colors[0] as string;
   if (!colors.length && parts.length === 1 && /^var\(/.test(parts[0] as string)) return parts[0] as string;
   return null;
+}
+
+/** The `background` longhands a layer sets, read out of the shorthand's text by backgroundPart(), and their initial values. */
+type BackgroundPart = "image" | "size" | "position" | "repeat";
+const BACKGROUND_PARTS: Record<string, BackgroundPart> = {
+  "background-image": "image",
+  "background-size": "size",
+  "background-position": "position",
+  "background-repeat": "repeat",
+};
+const PART_INITIAL: Record<Exclude<BackgroundPart, "image">, string> = { size: "auto", position: "0% 0%", repeat: "repeat" };
+
+const IMAGE_FUNCTION = /^(?:url|(?:repeating-)?(?:linear|radial|conic)-gradient|-webkit-image-set|image-set|cross-fade|element|paint)\(/i;
+const REPEAT = /^(?:repeat-x|repeat-y|repeat|space|round|no-repeat)$/i;
+const POSITION_PART = /^(?:left|right|top|bottom|center|-?\d*\.?\d+(?:[a-z]+|%)?|(?:calc|min|max|clamp)\(.*\))$/is;
+
+/**
+ * A layer longhand's part of a `background` shorthand's text, when CSSOM couldn't expand it (it holds a var()):
+ * the images, or the size, position or repeat of each layer that has one (a list, CSS's own value where a layer
+ * writes none). A layer with no image it can tell (the color, a lone var()) isn't one. Null when no layer has the
+ * part.
+ */
+export function backgroundPart(text: string, part: BackgroundPart): string | null {
+  const values: string[] = [];
+  for (const layer of splitTopLevel(text.trim(), ",")) {
+    const tokens = splitTopLevel(layer.trim(), " ")
+      .flatMap((t) => (t.includes("(") ? [t] : t.split(/(\/)/)))
+      .map((t) => t.trim())
+      .filter(Boolean);
+    const image = tokens.find((t) => IMAGE_FUNCTION.test(t) || /^none$/i.test(t));
+    if (!image) continue;
+    const rest = tokens.filter((t) => t !== image);
+    const slash = rest.indexOf("/");
+    const before = slash < 0 ? rest : rest.slice(0, slash);
+    const after = slash < 0 ? [] : rest.slice(slash + 1);
+    if (part === "image") values.push(image);
+    else if (part === "position") values.push(before.filter((t) => POSITION_PART.test(t)).join(" "));
+    else if (part === "size") values.push(after.filter((t) => /^(?:auto|cover|contain)$/i.test(t) || POSITION_PART.test(t)).join(" "));
+    else values.push(rest.filter((t) => REPEAT.test(t)).join(" "));
+  }
+  if (!values.some(Boolean)) return null;
+  return part === "image" ? values.join(", ") : values.map((v) => v || PART_INITIAL[part]).join(", ");
 }
 
 /**

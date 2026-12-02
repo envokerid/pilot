@@ -225,25 +225,14 @@ describe("background-image", () => {
     ]);
   });
 
-  it("a page's shorthand reads into its layers' panels, and nothing outside them sets size, position or repeat", () => {
-    declared = { background: 'url("a.jpg") center / cover no-repeat var(--surface)' };
+  it("× on the last layer clears its longhands: nothing set, never none", () => {
+    declared = { "background-image": 'url("a.jpg")', "background-size": "cover" };
     mount();
     expect(container.querySelector('[aria-label="bg-size"]')).toBeNull();
-    openChip();
-    expect(panel()?.querySelector('[role="combobox"][aria-label="size"]')?.textContent).toContain("cover");
-    expect(panel()?.querySelector('[role="combobox"][aria-label="position"]')?.textContent).toContain("center");
-    expect(panel()?.querySelector('[role="combobox"][aria-label="repeat"]')?.textContent).toContain("no-repeat");
-  });
-
-  it("over the page's shorthand, the layers are written whole: × on the last writes none", () => {
-    declared = { background: 'url("a.jpg") center / cover var(--surface)' };
-    mount();
     act(() => (container.querySelector(".layer-chip-remove") as HTMLButtonElement).click());
     expect(changes).toEqual([
-      ["background-image", "none"],
-      ["background-size", "auto"],
-      ["background-position", "0% 0%"],
-      ["background-repeat", "repeat"],
+      ["background-image", ""],
+      ["background-size", ""],
     ]);
   });
 

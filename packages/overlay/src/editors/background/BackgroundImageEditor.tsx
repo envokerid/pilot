@@ -29,7 +29,7 @@ import {
   withStop,
 } from "./background.ts";
 import { LayerOptionRows, OPTION_ALIASES } from "./BackgroundOptions.tsx";
-import { type BgEntry, entryOf, IMAGE, type LayerOption, LONGHANDS, readLayers, SHORTHAND, writeLayers } from "./layers.ts";
+import { type BgEntry, entryOf, IMAGE, type LayerOption, LONGHANDS, readLayers, writeLayers } from "./layers.ts";
 
 /** A stop's position parses, steps and drags as a length or percentage that can be negative: text-indent's kind (mask-image's stops'). */
 const STOP = "text-indent";
@@ -76,7 +76,7 @@ function urlOf(text: string): string {
  * × clears the property; `none` declares background-image: none and is the whole value.
  */
 function BackgroundImageEditor(props: PropertyEditorProps) {
-  const mixed = [IMAGE, SHORTHAND, ...LONGHANDS].some((p) => isMixed(props, p));
+  const mixed = [IMAGE, ...LONGHANDS].some((p) => isMixed(props, p));
   const entries = readLayers((p) => declaredOf(props, p));
   // Layers picked as custom: their CSS is an image's or a gradient's, so it would be read back as that (and the
   // type select would seem not to take custom). Shown as custom while the editor's open, as mask-image's.
@@ -88,16 +88,13 @@ function BackgroundImageEditor(props: PropertyEditorProps) {
   const layers = list.filter((l): l is BgEntry => l !== "none");
   const [open, setOpen] = useState<number | null>(null);
 
-  // Layers read from a `background` shorthand (one with a var(), which the browser doesn't take apart): the
-  // longhands are written whole over it, so what a layer clears doesn't fall back to the shorthand's.
-  const overShorthand = !declaredOf(props, IMAGE).trim() && !!declaredOf(props, SHORTHAND).trim();
-  // Every write is the layers whole: each longhand that changes (all of them over a shorthand), as one undo step
-  // per gesture.
+  // Every write is the layers whole: each longhand that changes, as one undo step per gesture. × on the last
+  // layer clears them all ("": this element doesn't set them), never `none`, which is the type select's.
   const write = (next: BgEntry[] | "none", gesture: object = {}) => {
     const before = writeLayers(entries);
-    const after = writeLayers(next, { whole: overShorthand });
+    const after = writeLayers(next);
     for (const [property, value] of Object.entries(after)) {
-      if (overShorthand || value !== before[property]) props.onChange(property, value, { gesture });
+      if (value !== before[property]) props.onChange(property, value, { gesture });
     }
   };
   const add = () => {
@@ -392,8 +389,6 @@ export const backgroundImageEditor: PropertyEditor = {
   label: "Background image",
   // The images, and each layer's own size, position and repeat (its panel's).
   properties: [IMAGE, ...LONGHANDS],
-  // A shorthand the browser doesn't take apart (a var() in it): its layers are read from its text.
-  reads: [SHORTHAND],
   // Tailwind's background-image classes (bg-linear-to-r…, bg-radial, bg-conic, bg-gradient-to-r (v3), bg-none), and
   // its size, position and repeat ones.
   aliases: ["bg-image", "bg-linear", "bg-radial", "bg-conic", "bg-gradient", "bg-none", ...OPTION_ALIASES],

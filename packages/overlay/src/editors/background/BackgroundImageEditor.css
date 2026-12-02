@@ -24,13 +24,12 @@
 }
 
 /* A color stop's row (BackgroundImageEditor's StopRow; the owner's design,
-   2026-12-02): the usual row, its value area split into the position (57px)
+   2026-12-02): the usual row, its value area split into the position (44px)
    and the color chip, 6px apart. */
 @scope (.stop-row) {
   :scope > .values {
     grid-auto-flow: row;
-    /* 57px: `100%` beside the drag handle (6px before the text, 28.2px of tabular figures, 22px for the handle). */
-    grid-template-columns: 57px minmax(0, 1fr);
+    grid-template-columns: 44px minmax(0, 1fr);
   }
 }
 

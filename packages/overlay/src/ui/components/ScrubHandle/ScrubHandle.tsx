@@ -19,8 +19,6 @@ interface ScrubHandleProps {
    * along its scale then, useScrub).
    */
   onScrub(steps: number, gesture: object, shift: boolean): number | void;
-  /** The drag ended (the pointer let go): what waits for the whole drag (a gradient's stop takes its place). */
-  onEnd?(): void;
   /**
    * The field's value as an angle, in degrees, when it is one: the handle is
    * then a dial instead of the wheel (DIAL), turned to it. Drags the same way.
@@ -176,7 +174,7 @@ function reducedMotion(): boolean {
  * field's right edge. Lines are drawn in currentColor. For an angle
  * (`degrees`), it's a dial instead: 16×16, 4px from the right edge.
  */
-export function ScrubHandle({ onStart, onScrub, onEnd, degrees }: ScrubHandleProps) {
+export function ScrubHandle({ onStart, onScrub, degrees }: ScrubHandleProps) {
   const id = useId();
   const [angle, setAngle] = useState(0);
   // What's drawn is `turn + band`: the drum's turn (following the pointer),
@@ -187,8 +185,8 @@ export function ScrubHandle({ onStart, onScrub, onEnd, degrees }: ScrubHandlePro
   const spring = useRef<number | null>(null);
   const paint = () => setAngle(turn.current + band.current);
   // The latest callbacks, for the window listeners of an ongoing drag.
-  const latest = useRef({ onStart, onScrub, onEnd, degrees });
-  latest.current = { onStart, onScrub, onEnd, degrees };
+  const latest = useRef({ onStart, onScrub, degrees });
+  latest.current = { onStart, onScrub, degrees };
   const stop = useRef<(() => void) | null>(null);
   useEffect(
     () => () => {
@@ -305,7 +303,6 @@ export function ScrubHandle({ onStart, onScrub, onEnd, degrees }: ScrubHandlePro
       window.removeEventListener("pointerup", up, true);
       window.removeEventListener("pointercancel", up, true);
       stop.current = null;
-      latest.current.onEnd?.();
       // Come to rest on a line, so lines land where they were designed. Let
       // go past a limit, the drum springs back against the pull, by
       // `recoil()`: to the line nearest that, if it's on the way back, else

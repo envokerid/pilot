@@ -58,8 +58,6 @@ interface PropertyInputTextProps {
    * ScrubHandle's onScrub), so the handle stretches.
    */
   onScrub?(steps: number, startText: string, gesture: object, shift?: boolean): number | void;
-  /** The drag on the handle ended (ScrubHandle's onEnd). */
-  onScrubEnd?(): void;
   /**
    * The drag handle is always the dial (an angle field: rotate), turned to
    * the angle the value ends with (`x 30deg` → 30), at 0 when there's none.
@@ -124,7 +122,6 @@ export function PropertyInputText({
   mirror,
   onDraft,
   onScrub,
-  onScrubEnd,
   dial: alwaysDial = false,
   icon,
   placeholder,
@@ -471,7 +468,6 @@ export function PropertyInputText({
             return true;
           }}
           onScrub={(steps, gesture, shift) => onScrub(steps, scrubStart.current, gesture, shift)}
-          onEnd={onScrubEnd}
           degrees={dial ? (degreesOf(value) ?? endDegrees) : null}
         />
       )}

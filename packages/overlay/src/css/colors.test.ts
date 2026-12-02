@@ -60,6 +60,9 @@ describe("colorText", () => {
     expect(colorText("#0f172a")).toBe("0F172A");
     expect(colorText("#fff")).toBe("FFF");
     expect(colorText("#00000080")).toBe("00000080");
+    // A tooltip's: with its #.
+    expect(colorText("#0f172a", { hash: true })).toBe("#0F172A");
+    expect(colorText("var(--brand)", { hash: true })).toBe("--brand");
     expect(colorText("var(--brand)")).toBe("--brand");
     expect(colorText("red")).toBe("red");
     expect(colorText("oklch(0.5 0.1 200)")).toBe("oklch(0.5 0.1 200)");

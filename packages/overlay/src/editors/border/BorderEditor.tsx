@@ -154,7 +154,7 @@ function BorderLine({
   const color = shown("color");
   // The color's tooltip: as the color field shows it (its hex, or the token's name), the opacity after it below 100.
   const colorParts = splitColor(color);
-  const colorTip = mixedAt("color") ? MIXED : color ? colorText(colorParts.color) : "currentcolor";
+  const colorTip = mixedAt("color") ? MIXED : color ? colorText(colorParts.color, { hash: true }) : "currentcolor";
   const colorOpacity = !mixedAt("color") && colorParts.opacity !== null && colorParts.opacity < 100 ? `${colorParts.opacity}%` : undefined;
   const name = all ? "border" : `border ${where}`;
   // The swatch opens the color picker.

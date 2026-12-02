@@ -54,12 +54,13 @@ export function joinColor(color: string, opacity: number | null): string {
 
 /**
  * A color as the fields show it (the owner's call, 2026-12-02): a hex in capitals without its # (`#0f172a` →
- * `0F172A`); anything else as written, a variable by its name (bareToken). What's written to the page stays as
- * it was: this is only how it reads.
+ * `0F172A`; with `hash`, a tooltip's, `#0F172A`); anything else as written, a variable by its name (bareToken).
+ * What's written to the page stays as it was: this is only how it reads.
  */
-export function colorText(color: string): string {
+export function colorText(color: string, { hash = false } = {}): string {
   const c = bareToken(color.trim());
-  return /^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(c) ? c.slice(1).toUpperCase() : c;
+  if (!/^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(c)) return c;
+  return `${hash ? "#" : ""}${c.slice(1).toUpperCase()}`;
 }
 
 /**

@@ -106,7 +106,7 @@ export function ColorChip({ color, shown, computed, label, property, onPick, onR
 
   return (
     <div class="color-chip field-box" ref={box} data-no-remove={noRemove ? "" : undefined} data-open={picking || offered ? "" : undefined} data-tokens-open={offered ? "" : undefined}>
-      <Tooltip text={picking ? "" : colorText(parts.color)} aside={opacity} block>
+      <Tooltip text={picking ? "" : colorText(parts.color, { hash: true })} aside={opacity} block>
         <button
           type="button"
           class="color-chip-open"

@@ -24,7 +24,7 @@ export const BG_DIRECTIONS = [
 export type BgDirection = (typeof BG_DIRECTIONS)[number];
 
 /** The panel's first select: what kind of layer. `none` declares no image at all (background-image: none). */
-export const BG_TYPES = ["image", "linear", "radial", "custom", "none"] as const;
+export const BG_TYPES = ["image", "linear-gradient", "radial-gradient", "custom", "none"] as const;
 export type BgType = (typeof BG_TYPES)[number];
 
 /** A color stop: its color, and where it sits (`""`: where the browser spreads it). */
@@ -35,8 +35,8 @@ export interface Stop {
 
 export type BgLayer =
   | { type: "image"; url: string }
-  | { type: "linear"; direction: BgDirection; angle: string; stops: Stop[] }
-  | { type: "radial"; at: Position; stops: Stop[] }
+  | { type: "linear-gradient"; direction: BgDirection; angle: string; stops: Stop[] }
+  | { type: "radial-gradient"; at: Position; stops: Stop[] }
   | { type: "custom"; text: string };
 
 /** A new gradient's stops: black to white, spread by the browser. */
@@ -46,7 +46,7 @@ export const NEW_STOPS: Stop[] = [
 ];
 
 /** What + adds: a linear gradient, top to bottom. */
-export const NEW_LAYER: BgLayer = { type: "linear", direction: "to bottom", angle: "", stops: NEW_STOPS };
+export const NEW_LAYER: BgLayer = { type: "linear-gradient", direction: "to bottom", angle: "", stops: NEW_STOPS };
 
 /** A value as layers: null when nothing is set, `none` when it says so. */
 export function parseBackground(value: string): BgLayer[] | "none" | null {
@@ -86,9 +86,9 @@ export function parseLayer(layer: string): BgLayer | null {
   const parsed = stops as Stop[];
   if (linear) {
     const line = lead && "direction" in lead ? lead : { direction: "to bottom" as const, angle: "" };
-    return { type: "linear", ...line, stops: parsed };
+    return { type: "linear-gradient", ...line, stops: parsed };
   }
-  return { type: "radial", at: lead && "at" in lead ? lead.at : "center", stops: parsed };
+  return { type: "radial-gradient", at: lead && "at" in lead ? lead.at : "center", stops: parsed };
 }
 
 /** A stop as `color [position]`; null for anything else (a hint, two positions). */
@@ -148,7 +148,7 @@ export function layerText(layer: BgLayer): string {
   if (layer.type === "custom") return layer.text.trim();
   if (layer.type === "image") return urlText(layer.url);
   const stops = layer.stops.map(stopText).join(", ");
-  if (layer.type === "radial") return `radial-gradient(${layer.at === "center" ? "" : `at ${layer.at}, `}${stops})`;
+  if (layer.type === "radial-gradient") return `radial-gradient(${layer.at === "center" ? "" : `at ${layer.at}, `}${stops})`;
   const line = layer.direction === "angle" ? layer.angle.trim() || "180deg" : layer.direction;
   return `linear-gradient(${line}, ${stops})`;
 }
@@ -162,9 +162,9 @@ export function formatBackground(layers: BgLayer[] | "none"): string {
 /** The layer as another type: a gradient keeps its stops, custom starts from its CSS, an image from no url. */
 export function asType(layer: BgLayer | "none", type: BgType): BgLayer | "none" {
   if (type === "none") return "none";
-  const stops = layer !== "none" && (layer.type === "linear" || layer.type === "radial") ? layer.stops : NEW_STOPS;
-  if (type === "linear") return { type: "linear", direction: "to bottom", angle: "", stops };
-  if (type === "radial") return { type: "radial", at: "center", stops };
+  const stops = layer !== "none" && (layer.type === "linear-gradient" || layer.type === "radial-gradient") ? layer.stops : NEW_STOPS;
+  if (type === "linear-gradient") return { type: "linear-gradient", direction: "to bottom", angle: "", stops };
+  if (type === "radial-gradient") return { type: "radial-gradient", at: "center", stops };
   if (type === "image") return { type: "image", url: layer !== "none" && layer.type === "image" ? layer.url : "" };
   return { type: "custom", text: layer === "none" ? "" : layerText(layer) };
 }
@@ -179,4 +179,39 @@ export function fileName(url: string): string {
 export function withStop(stops: Stop[]): Stop[] {
   const last = stops[stops.length - 1] ?? { color: "#000000", position: "" };
   return [...stops, { color: last.color, position: "" }];
+}
+
+/**
+ * Where the browser puts the stops that have no position, as percentages (their fields' placeholders): the first
+ * at 0%, the last at 100%, the ones between two placed stops spread evenly between them. "" where it can't say
+ * (a neighbour placed in px, or by a variable), and for the stops that have a position.
+ */
+export function impliedPositions(stops: Stop[]): string[] {
+  const percent = (p: string) => {
+    const m = /^(-?\d*\.?\d+)%$/.exec(p.trim());
+    return m ? Number(m[1]) : null;
+  };
+  // A number where it's known, null where it's placed some other way, undefined where it's left to the browser.
+  const at: Array<number | null | undefined> = stops.map((s, i) =>
+    s.position ? percent(s.position) : i === 0 ? 0 : i === stops.length - 1 ? 100 : undefined,
+  );
+  const placeholders = stops.map(() => "");
+  const show = (n: number) => `${Math.round(n * 100) / 100}%`;
+  for (let i = 0; i < stops.length; i++) {
+    if (stops[i]?.position) continue;
+    if (at[i] !== undefined) {
+      placeholders[i] = at[i] === null ? "" : show(at[i] as number);
+      continue;
+    }
+    // A run of stops left to the browser, between two placed ones: spread evenly.
+    let end = i;
+    while (at[end] === undefined) end++;
+    const from = at[i - 1];
+    const to = at[end];
+    for (let k = i; k < end; k++) {
+      placeholders[k] = typeof from === "number" && typeof to === "number" ? show(from + ((to - from) * (k - i + 1)) / (end - i + 1)) : "";
+    }
+    i = end - 1;
+  }
+  return placeholders;
 }

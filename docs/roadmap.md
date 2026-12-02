@@ -138,7 +138,7 @@ One line per item. Tick it when it ships; the details go in the doc for its area
 - [ ] Border: a new component is being designed
 - [ ] Inset areas on the page (none designed)
 - [x] mask-composite
-- [ ] background-image: chips and + in the row, a panel per layer: image (its url), linear and radial gradients with a row per color stop, custom and none (to review). Not yet: an image icon for its type (the owner's), background-size, -position and -repeat, conic gradients, picking an image from the project's files
+- [ ] background-image: chips and + in the row, a panel per layer: image (its url), linear and radial gradients with a row per color stop (position and a color chip, the owner's design), custom and none. Not yet: an image icon for its type (the owner's), background-size, -position and -repeat, conic gradients, picking an image from the project's files
 - [x] mask-image: chips and + in the row, a panel per mask (PropertyPanel), linear (sides, corners, axes, angle) and radial (nine positions) fades, custom and none; mask-composite: intersect with them
 - [ ] Clip-path and other properties about what's drawn
 

@@ -75,7 +75,7 @@ describe("background-image", () => {
     expect(chips()).toEqual([]);
     add();
     expect(changes).toEqual([["background-image", "linear-gradient(to bottom, #000000, #ffffff)"]]);
-    expect(chips()).toEqual(["linear"]);
+    expect(chips()).toEqual(["linear-gradient"]);
     expect(panel()?.getAttribute("aria-label")).toBe("Background Image");
     expect(input("stop 1 position")).toBeTruthy();
     expect(input("stop 2 position")).toBeTruthy();
@@ -93,6 +93,19 @@ describe("background-image", () => {
     expect(last()).toBe("linear-gradient(to right, red, blue, blue 90%)");
     act(() => button("Remove color stop 2").click());
     expect(last()).toBe("linear-gradient(to right, red, blue 90%)");
+  });
+
+  it("a stop's color is a chip: its value without the #, and clicking it opens the color picker", () => {
+    mount();
+    add();
+    const chip = panel()?.querySelector('button[aria-label="stop 1 color"]') as HTMLButtonElement;
+    expect(chip.textContent).toBe("000000");
+    expect(panel()?.querySelector("input[aria-label='stop 1 color']")).toBeNull();
+    act(() => chip.click());
+    expect(chip.getAttribute("aria-expanded")).toBe("true");
+    // The positions' placeholders say where the browser puts them.
+    expect(input("stop 1 position").placeholder).toBe("0%");
+    expect(input("stop 2 position").placeholder).toBe("100%");
   });
 
   it("an image is its url, typed bare or as url(…)", () => {

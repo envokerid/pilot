@@ -6,7 +6,8 @@ import { PropertyInputText } from "../../ui/components/PropertyInputText/Propert
 import { PropertyRow } from "../../ui/components/PropertyRow/PropertyRow.tsx";
 import { PropertySelect } from "../../ui/components/PropertySelect/PropertySelect.tsx";
 import { tokensFor } from "../../ui/components/TokenMenu/tokens.ts";
-import { type ColorConfig, ColorEditor } from "../color/ColorEditor.tsx";
+import { ColorChip } from "../../ui/components/ColorChip/ColorChip.tsx";
+import { shownColor } from "../color/shownColor.ts";
 import { declaredOf, isMixed } from "../declared.ts";
 import { DIRECTION_ICONS, POSITION_ICONS } from "../mask/MaskImageEditor.tsx";
 import { angleText, POSITIONS, type Position, stepAngle, stopText } from "../mask/mask.ts";
@@ -21,6 +22,7 @@ import {
   type BgType,
   fileName,
   formatBackground,
+  impliedPositions,
   layerText,
   NEW_LAYER,
   parseBackground,
@@ -32,13 +34,11 @@ import {
 const PROPERTY = "background-image";
 /** A stop's position parses, steps and drags as a length or percentage that can be negative: text-indent's kind (mask-image's stops'). */
 const STOP = "text-indent";
-/** A stop's color: the dialog's color editor, without its opacity field (the picker sets it): the row has a position and a ×. */
-const STOP_COLOR: ColorConfig = { property: "color", name: "stop color", opacity: false };
 
 /** What each gradient type looks like in its select: the accent fading out, as mask-image's samples. */
 const TYPE_SAMPLES: Partial<Record<BgType, string>> = {
-  linear: "linear-gradient(to bottom, var(--plt-color-accent), transparent)",
-  radial: "radial-gradient(var(--plt-color-accent), transparent)",
+  "linear-gradient": "linear-gradient(to bottom, var(--plt-color-accent), transparent)",
+  "radial-gradient": "radial-gradient(var(--plt-color-accent), transparent)",
 };
 
 /**
@@ -68,8 +68,9 @@ function urlOf(text: string): string {
 /**
  * background-image, labeled `bg-image` (bg-color's way): mask-image's list (LayerList: a chip per layer, its
  * preview and type, × to take it off, + to add one, the first drawn on top). A layer is edited in a panel beside
- * the dialog: type first (image, linear, radial, custom, none), which decides the rows under it. An image is its
- * url; a gradient its direction (linear) or position (radial), then its color stops, a row each; custom its CSS.
+ * the dialog: type first (image, linear-gradient, radial-gradient, custom, none), which decides the rows under it.
+ * An image is its url; a gradient its direction (linear) or position (radial), then its color stops, a row each
+ * (StopRow) and a + under them; custom its CSS.
  * × clears the property; `none` declares background-image: none and is the whole value.
  */
 function BackgroundImageEditor(props: PropertyEditorProps) {
@@ -145,8 +146,9 @@ function LayerRows({
   element,
 }: PropertyEditorProps & { layer: BgLayer | "none"; onUpdate(layer: BgLayer | "none", gesture?: object): void }) {
   const type = typeOf(layer);
-  const gradient = layer !== "none" && (layer.type === "linear" || layer.type === "radial") ? layer : null;
+  const gradient = layer !== "none" && (layer.type === "linear-gradient" || layer.type === "radial-gradient") ? layer : null;
   const setStops = (stops: Stop[], gesture?: object) => gradient && onUpdate({ ...gradient, stops }, gesture);
+  const placeholders = gradient ? impliedPositions(gradient.stops) : [];
   return (
     <>
       <PropertyRow label="type">
@@ -184,7 +186,7 @@ function LayerRows({
           />
         </PropertyRow>
       )}
-      {layer !== "none" && layer.type === "linear" && (
+      {layer !== "none" && layer.type === "linear-gradient" && (
         <>
           <PropertyRow label="direction">
             <PropertySelect
@@ -224,7 +226,7 @@ function LayerRows({
           )}
         </>
       )}
-      {layer !== "none" && layer.type === "radial" && (
+      {layer !== "none" && layer.type === "radial-gradient" && (
         <PropertyRow label="position">
           <PropertySelect
             value={layer.at}
@@ -238,24 +240,13 @@ function LayerRows({
       )}
       {gradient && (
         <>
-          {/* The stops' heading, with the + that adds one (a copy of the last, at the end). */}
-          <PropertyRow
-            label="stops"
-            class="stops-heading"
-            action={
-              <button type="button" class="stop-button" aria-label="Add a color stop" onClick={() => setStops(withStop(gradient.stops))}>
-                <Icon name="plus" />
-              </button>
-            }
-          >
-            {null}
-          </PropertyRow>
           {gradient.stops.map((stop, i) => (
             <StopRow
               key={i}
               element={element}
               stop={stop}
               index={i}
+              placeholder={placeholders[i] || "auto"}
               // A gradient needs two: the × is off at two.
               removable={gradient.stops.length > 2}
               onChange={(next, gesture) => setStops(gradient.stops.map((s, j) => (j === i ? next : s)), gesture)}
@@ -263,6 +254,12 @@ function LayerRows({
               onRevert={(gesture) => onRevert?.(PROPERTY, gesture)}
             />
           ))}
+          {/* Under the stops, the + that adds one (a copy of the last, at the end): LayerList's. */}
+          <PropertyRow label="">
+            <button type="button" class="stop-add" aria-label="Add a color stop" onClick={() => setStops(withStop(gradient.stops))}>
+              <Icon name="plus" />
+            </button>
+          </PropertyRow>
         </>
       )}
       {layer !== "none" && layer.type === "custom" && (
@@ -284,14 +281,15 @@ function LayerRows({
 }
 
 /**
- * A color stop's row: its position in the label's place (empty: where the browser spreads it), its color in the
- * color field (the swatch opens the picker, which sets its opacity too), and × to take it off. Clearing the color
- * takes it off too, when the gradient keeps two.
+ * A color stop's row (the owner's design, 2026-12-02): "stops" labels the first; its position (empty: where the
+ * browser puts it, said by the placeholder, `0%`… `100%`), then its color as a ColorChip (picked, not typed:
+ * clicking opens the color picker, which sets the opacity too), its × taking the stop off, as a layer's.
  */
 function StopRow({
   element,
   stop,
   index,
+  placeholder,
   removable,
   onChange,
   onRemove,
@@ -300,17 +298,20 @@ function StopRow({
   element: PropertyEditorProps["element"];
   stop: Stop;
   index: number;
+  placeholder: string;
   removable: boolean;
   onChange(stop: Stop, gesture?: object): void;
   onRemove(): void;
   onRevert(gesture: object): void;
 }) {
-  const position = (
-    <span class="stop-position">
+  // Its opacity too: the swatch is over the checkerboard.
+  const shown = shownColor(element, stop.color, "");
+  return (
+    <PropertyRow label={index === 0 ? "stops" : ""} class="stop-row">
       <PropertyInputText
         value={stop.position}
         label={`stop ${index + 1} position`}
-        placeholder="auto"
+        placeholder={placeholder}
         tokens={tokensFor(STOP)}
         onCommit={(text) => {
           const t = stopText(text);
@@ -318,31 +319,24 @@ function StopRow({
           if (next !== null && next !== stop.position) onChange({ ...stop, position: next });
         }}
         onStep={(delta, text, gesture) => {
-          const next = stepField(STOP, stopText(text) || "0%", delta, "0%");
+          const from = text || (placeholder === "auto" ? "0%" : placeholder);
+          const next = stepField(STOP, stopText(from), delta, "0%");
           if (next) onChange({ ...stop, position: next }, gesture);
         }}
       />
-    </span>
-  );
-  const remove = (
-    <button type="button" class="stop-button" aria-label={`Remove color stop ${index + 1}`} disabled={!removable} onClick={onRemove}>
-      <Icon name="close-small" />
-    </button>
-  );
-  return (
-    <ColorEditor
-      config={STOP_COLOR}
-      element={element}
-      values={{ color: stop.color }}
-      declared={{ color: stop.color }}
-      rowLabel={position}
-      rowAction={remove}
-      onChange={(_property, next, options) => {
-        if (next) onChange({ ...stop, color: next }, options?.gesture);
-        else if (removable) onRemove();
-      }}
-      onRevert={(_property, gesture) => onRevert(gesture)}
-    />
+      <ColorChip
+        color={stop.color}
+        shown={shown}
+        computed={shown}
+        label={`stop ${index + 1} color`}
+        property="color"
+        onPick={(color, gesture) => onChange({ ...stop, color }, gesture)}
+        onRevert={onRevert}
+        onRemove={onRemove}
+        noRemove={!removable}
+        removeLabel={`Remove color stop ${index + 1}`}
+      />
+    </PropertyRow>
   );
 }
 

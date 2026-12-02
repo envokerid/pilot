@@ -23,38 +23,34 @@
   }
 }
 
-/* A color stop's position, in its row's label place (BackgroundImageEditor's
-   StopRow): as wide as half a value area (61px), so it lines up with the
-   left field of two-field rows' widths. */
-@scope (.stop-position) {
-  :scope {
-    display: block;
-    width: 61px;
+/* A color stop's row (BackgroundImageEditor's StopRow; the owner's design,
+   2026-12-02): the usual row, its value area split into the position (44px)
+   and the color chip, 6px apart. */
+@scope (.stop-row) {
+  :scope > .values {
+    grid-auto-flow: row;
+    grid-template-columns: 44px minmax(0, 1fr);
   }
 }
 
-/* The stops' + and a stop's ×: a 24px square in the row's action slot, its
-   icon in contrast-high (LayerList's ×), dimmed when it can't be used (two
-   stops left). First look, pending review. */
-@scope (.stop-button) {
+/* Under the stops, the + that adds one: LayerList's (LayerList.css), the
+   field's size, on the darkest background with a 1px ring at 20%, a plus in
+   contrast-low. */
+@scope (.stop-add) {
   :scope {
     all: unset;
     box-sizing: border-box;
-    width: 24px;
     height: 24px;
     display: grid;
     place-items: center;
     border-radius: 6px;
-    color: var(--plt-color-contrast-high);
+    background: var(--plt-color-background-dark);
+    box-shadow: inset 0 0 0 1px hsl(from var(--plt-color-contrast-high) h s l / 0.2);
+    color: var(--plt-color-contrast-low);
     cursor: pointer;
 
-    &:hover:not(:disabled) .icon {
-      opacity: 0.7;
-    }
-
-    &:disabled {
-      color: var(--plt-color-contrast-lower);
-      cursor: default;
+    &:hover {
+      color: var(--plt-color-contrast-high);
     }
 
     &:focus-visible {

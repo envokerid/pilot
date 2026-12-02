@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { asType, type BgLayer, fileName, formatBackground, layerText, NEW_LAYER, parseBackground, withStop } from "./background.ts";
+import { asType, type BgLayer, fileName, formatBackground, impliedPositions, layerText, NEW_LAYER, parseBackground, withStop } from "./background.ts";
 
 /** The layers of a value that has some (not none, not nothing). */
 const layersOf = (value: string): BgLayer[] => {
@@ -20,7 +20,7 @@ describe("parseBackground", () => {
   it("reads linear gradients with a side, a corner in any order, an angle, or none (to bottom), and their stops", () => {
     expect(parseBackground("linear-gradient(to right top, red, blue 80%)")).toEqual([
       {
-        type: "linear",
+        type: "linear-gradient",
         direction: "to top right",
         angle: "",
         stops: [
@@ -31,7 +31,7 @@ describe("parseBackground", () => {
     ]);
     expect(parseBackground("linear-gradient(45deg, #000 0%, rgb(0 0 0 / 50%) 50%, var(--brand))")).toEqual([
       {
-        type: "linear",
+        type: "linear-gradient",
         direction: "angle",
         angle: "45deg",
         stops: [
@@ -41,12 +41,12 @@ describe("parseBackground", () => {
         ],
       },
     ]);
-    expect(parseBackground("linear-gradient(red, blue)")).toMatchObject([{ type: "linear", direction: "to bottom" }]);
+    expect(parseBackground("linear-gradient(red, blue)")).toMatchObject([{ type: "linear-gradient", direction: "to bottom" }]);
   });
 
   it("reads radial gradients centered or at a position", () => {
-    expect(parseBackground("radial-gradient(red, blue)")).toMatchObject([{ type: "radial", at: "center" }]);
-    expect(parseBackground("radial-gradient(at left top, red, blue)")).toMatchObject([{ type: "radial", at: "top left" }]);
+    expect(parseBackground("radial-gradient(red, blue)")).toMatchObject([{ type: "radial-gradient", at: "center" }]);
+    expect(parseBackground("radial-gradient(at left top, red, blue)")).toMatchObject([{ type: "radial-gradient", at: "top left" }]);
   });
 
   it("keeps what it doesn't write as custom layers: shapes, hints, Tailwind's stops variable, conic, image-set", () => {
@@ -65,7 +65,7 @@ describe("parseBackground", () => {
   });
 
   it("reads several layers, each on its own", () => {
-    expect(layersOf('linear-gradient(red, blue), url("a.png")').map((l) => l.type)).toEqual(["linear", "image"]);
+    expect(layersOf('linear-gradient(red, blue), url("a.png")').map((l) => l.type)).toEqual(["linear-gradient", "image"]);
   });
 });
 
@@ -97,7 +97,7 @@ describe("formatBackground", () => {
 describe("asType", () => {
   const gradient = layersOf("linear-gradient(to right, red, blue)")[0] as BgLayer;
   it("keeps a gradient's stops between linear and radial, and starts custom from the layer's CSS", () => {
-    expect(layerText(asType(gradient, "radial") as BgLayer)).toBe("radial-gradient(red, blue)");
+    expect(layerText(asType(gradient, "radial-gradient") as BgLayer)).toBe("radial-gradient(red, blue)");
     expect(asType(gradient, "custom")).toEqual({ type: "custom", text: "linear-gradient(to right, red, blue)" });
     expect(asType(gradient, "image")).toEqual({ type: "image", url: "" });
     expect(asType(gradient, "none")).toBe("none");
@@ -112,5 +112,19 @@ describe("helpers", () => {
 
   it("adds a stop as a copy of the last one, at the end", () => {
     expect(withStop([{ color: "red", position: "" }, { color: "blue", position: "80%" }]).at(-1)).toEqual({ color: "blue", position: "" });
+  });
+});
+
+describe("impliedPositions", () => {
+  const stops = (...positions: string[]) => positions.map((position) => ({ color: "red", position }));
+  it("says where the browser puts stops with no position: 0%, 100%, and evenly between placed ones", () => {
+    expect(impliedPositions(stops("", ""))).toEqual(["0%", "100%"]);
+    expect(impliedPositions(stops("", "", "", ""))).toEqual(["0%", "33.33%", "66.67%", "100%"]);
+    expect(impliedPositions(stops("", "20%", "", "", "80%"))).toEqual(["0%", "", "40%", "60%", ""]);
+  });
+
+  it("can't say next to a stop placed in px or by a variable", () => {
+    expect(impliedPositions(stops("10px", "", "100%"))).toEqual(["", "", ""]);
+    expect(impliedPositions(stops("", "var(--p)"))).toEqual(["0%", ""]);
   });
 });

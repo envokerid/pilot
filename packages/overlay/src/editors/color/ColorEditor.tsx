@@ -1,4 +1,3 @@
-import type { ComponentChildren } from "preact";
 import { useLayoutEffect, useRef, useState } from "preact/hooks";
 import { joinColor, parseColor, parseOpacity, splitColor } from "../../css/colors.ts";
 import { bareToken } from "../../css/values.ts";
@@ -20,7 +19,7 @@ function hasAlpha(color: string): boolean {
 }
 
 /** What a color editor edits, and how it's labeled. */
-export interface ColorConfig {
+interface ColorConfig {
   /** The property it writes: `color`, `background-color`. */
   property: string;
   /** The row's label, when it isn't the property (`bg-color`). */
@@ -30,19 +29,6 @@ export interface ColorConfig {
    * They have no opacity: the opacity field stays empty.
    */
   keywords?: readonly string[];
-  /**
-   * The opacity field (default true). Without it, the color field fills the value area and the opacity is set
-   * in the color picker (a gradient's stop, whose row has a position and a × too).
-   */
-  opacity?: boolean;
-}
-
-/** Where a color editor is used for something other than a property's row (a gradient's stop): its row's own parts. */
-interface ColorRowParts {
-  /** In place of the label (a stop's position field). */
-  rowLabel?: ComponentChildren;
-  /** A 24px control after the fields (PropertyRow's `action`: a stop's ×). */
-  rowAction?: ComponentChildren;
 }
 
 /**
@@ -62,7 +48,7 @@ interface ColorRowParts {
  * Tab goes color → opacity → next editor. Just `transparent`: the opacity is
  * 0, dimmed and not editable (no color to make more or less opaque), and Tab skips it.
  */
-export function ColorEditor({ config, rowLabel, rowAction, ...props }: PropertyEditorProps & ColorRowParts & { config: ColorConfig }) {
+function ColorEditor({ config, ...props }: PropertyEditorProps & { config: ColorConfig }) {
   const { onChange, onRevert, values, focusRequest, onReturnToSearch, onTabOut } = props;
   const { property } = config;
   const label = config.name ?? property;
@@ -75,7 +61,6 @@ export function ColorEditor({ config, rowLabel, rowAction, ...props }: PropertyE
   // shows 0, dimmed, and can't be edited (the drag handle stays, inactive;
   // Tab skips it).
   const clear = !keyword && color.trim().toLowerCase() === "transparent";
-  const withOpacity = config.opacity !== false;
   const shown = shownColor(props.element, keyword ? "" : value, values?.[property] ?? "");
   const colorRef = useRef<HTMLInputElement>(null);
   const opacityRef = useRef<HTMLInputElement>(null);
@@ -85,7 +70,7 @@ export function ColorEditor({ config, rowLabel, rowAction, ...props }: PropertyE
     ref.current?.select();
   };
   useLayoutEffect(() => {
-    if (focusRequest) focus(focusRequest.edge === "last" && !clear && withOpacity ? opacityRef : colorRef);
+    if (focusRequest) focus(focusRequest.edge === "last" && !clear ? opacityRef : colorRef);
   }, [focusRequest]);
   const tabOut = (direction: 1 | -1) => (onTabOut ? onTabOut(direction) : onReturnToSearch?.());
 
@@ -117,8 +102,8 @@ export function ColorEditor({ config, rowLabel, rowAction, ...props }: PropertyE
   );
 
   return (
-    <PropertyRow label={rowLabel ?? label} action={rowAction}>
-      <div class="color-editor" data-single={withOpacity ? undefined : ""}>
+    <PropertyRow label={label}>
+      <div class="color-editor">
         <PropertyInputText
           value={bareToken(color)}
           label={label}
@@ -141,9 +126,8 @@ export function ColorEditor({ config, rowLabel, rowAction, ...props }: PropertyE
             if (next && next !== text) write(joinColor(next, opacity ?? 100), gesture);
           }}
           onSubmit={onReturnToSearch}
-          onTab={(direction) => (direction < 0 ? tabOut(-1) : clear || !withOpacity ? tabOut(1) : focus(opacityRef))}
+          onTab={(direction) => (direction < 0 ? tabOut(-1) : clear ? tabOut(1) : focus(opacityRef))}
         />
-        {withOpacity && (
         <PropertyInputText
           value={clear ? "0" : opacity === null ? "" : String(opacity)}
           label={`${label} opacity`}
@@ -166,7 +150,6 @@ export function ColorEditor({ config, rowLabel, rowAction, ...props }: PropertyE
           onSubmit={onReturnToSearch}
           onTab={(direction) => (direction > 0 ? tabOut(1) : focus(colorRef))}
         />
-        )}
       </div>
       {picking && (
         <ColorPicker

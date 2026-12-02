@@ -41,7 +41,7 @@ vi.mock("../checks/widths.ts", async (actual) => {
 
 // Pilot's stress test and audit lay the page out in a frame: stubbed, each call taking the next result.
 const tests = vi.hoisted(() => ({
-  stress: [] as Array<{ lines: string[]; count: number; tested: string }>,
+  stress: [] as Array<{ lines: string[]; count: number; kinds: string[]; tested: string }>,
   audits: [] as Array<{ problems: Array<{ key: string; text: string }>; tested: string; boxes: Record<string, Record<string, [number, number, number, number]>>; labels: Record<string, string> }>,
 }));
 vi.mock("../checks/stress.ts", () => ({ stressTest: async () => tests.stress.shift() ?? null }));
@@ -279,8 +279,8 @@ describe("PilotSession", () => {
   it("pilot-break-and-fix: held while Pilot stress-tests, its findings in the prompt; tested again when done, Pilot's line in the reply", async () => {
     vi.useFakeTimers();
     tests.stress = [
-      { lines: ["With long text, at 375px: `h3` sticks out of the viewport 40px on the right."], count: 1, tested: "long text; at 375px" },
-      { lines: [], count: 0, tested: "long text; at 375px" },
+      { lines: ["With long text, at 375px: `h3` sticks out of the viewport 40px on the right."], count: 1, kinds: ["long text"], tested: "long text; at 375px" },
+      { lines: [], count: 0, kinds: ["long text"], tested: "long text; at 375px" },
     ];
     widths.checks = [{ problems: 0 }];
     const s = session();
@@ -301,7 +301,7 @@ describe("PilotSession", () => {
     await vi.advanceTimersByTimeAsync(3000);
     const reply = s.threadFor(el)?.messages.at(-1)?.text ?? "";
     expect(reply).toContain("Truncated the title.");
-    expect(reply).toContain("1 problem before, 0 now");
+    expect(reply).toMatch(/\*\*Pilot checked it\*\* with long text at \d+–\d+px: 1 problem before, 0 now\./);
     expect(s.jobs.find((j) => j.id === posted.id)?.checked).toBe(true);
     s.resolve(thread.id);
   });

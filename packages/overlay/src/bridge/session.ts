@@ -1236,17 +1236,20 @@ export class PilotSession {
       return { check, problems, summary: `**Pilot checked it** at ${atWidths}: ${problems.length ? plural(problems.length, "problem") : "nothing sticks out, spills, is clipped or overlaps"}.${look}` };
     }
     let remaining = 0;
-    let tried = "";
+    const kinds: string[] = [];
+    const widths = testWidths(request.breakpoints, width);
     for (const [i, target] of targets.entries()) {
-      const result = await stressTest(page.url, target.selector, testWidths(request.breakpoints, width));
+      const result = await stressTest(page.url, target.selector, widths);
       if (!result) continue;
-      tried ||= result.tested;
+      for (const kind of result.kinds) if (!kinds.includes(kind)) kinds.push(kind);
       remaining += result.count;
       problems.push(...result.lines.map((l) => prefix(i) + l));
     }
+    if (!kinds.length) return { check, problems, summary: `**Pilot couldn't check it:** it couldn't test a copy of the page.${look}` };
     const counts = job.found === undefined ? `${plural(remaining, "problem")} found.` : `${plural(job.found, "problem")} before, ${remaining} now.`;
-    // What it really tried (images only where there are some).
-    return { check, problems, summary: `**Pilot checked it** with odd content (${tried || "it couldn't test a copy of the page"}): ${counts}${look}` };
+    // What it really tried, short (images only where there are some), and the widths' range.
+    const what = kinds.length > 1 ? `${kinds.slice(0, -1).join(", ")} and ${kinds.at(-1)}` : kinds[0];
+    return { check, problems, summary: `**Pilot checked it** with ${what} at ${Math.min(...widths)}–${Math.max(...widths)}px: ${counts}${look}` };
   }
 
   /** Pilot's line at the end of a task's reply in its thread (see taskCheck). */

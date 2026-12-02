@@ -166,7 +166,7 @@ With **Select** on, **double-click** a text to edit it in place. **Enter** is do
 - A new change or comment on an element with a job on it **waits** ("Queued") and goes once that job is done, so two jobs never edit the same element at once.
 - **Pilot checks the page** when the agent is done. What landed stops being previewed. What didn't goes back to the agent once; after that, Pilot accepts what the code gives. To insist on a value, edit it again and Send.
 - The agent writes your changes in the project's own way (Tailwind classes, CSS modules, tokens…), never as inline styles.
-- **Sounds**, if you want them: add `sounds: true` where your app loads Pilot ([options](#commands-and-options)). Pilot then plays a short sound when changes are sent, when a job is done, when the agent replies or asks you something, when something's stuck, and when you mark a comment as solved. Dragging a field's wheel clicks softly as it turns; dragged slowly, it clicks on every value. An angle's dial taps once as you start turning it. After a reload, they play once you've clicked or typed on the page.
+- **Sounds**, if you want them: ask your agent to turn Pilot's sounds on, or add `sounds: true` where your app loads Pilot yourself ([options](#commands-and-options)). Pilot then plays a short sound when changes are sent, when a job is done, when the agent replies or asks you something, when something's stuck, and when you mark a comment as solved. Dragging a field's wheel clicks softly as it turns; dragged slowly, it clicks on every value. An angle's dial taps once as you start turning it. After a reload, they play once you've clicked or typed on the page.
 
 ## Comments
 
@@ -287,3 +287,7 @@ mountPilot({
   sounds: true,                   // sounds for sent, done, replies, stuck, solved, and dragging values. Default false
 });
 ```
+
+To change one, ask your agent ("turn Pilot's sounds on", "open Pilot on load"), or edit it yourself and reload the page.
+
+**Agents**, to set an option: search the app's code for `usepilot` to find where it loads Pilot, a `mountPilot({ project: … })` call (in `import("usepilot").then(…)`, or a `<script type="module">` importing `…/node_modules/usepilot/dist/pilot.js`), and add the option beside `project`, keeping the development-only check around it. An import of `usepilot/auto` takes no options: replace it with `import("usepilot").then((p) => p.mountPilot({ project: "<the package.json name>", … }))`, under the same check. `usepilot/vite` and `usepilot/next`, in the build config, don't take these options. The page picks the change up on reload.

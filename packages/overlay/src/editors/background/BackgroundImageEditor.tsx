@@ -212,6 +212,13 @@ function LayerRows({
                   const next = stepAngle(text || "180deg", delta);
                   if (next) onUpdate({ ...layer, angle: next }, gesture);
                 }}
+                // rotate's dial: dragged, the angle turns with it, a degree a step; back where it started, the earlier value.
+                onScrub={(steps, startText, gesture) => {
+                  if (steps === 0) return void onRevert?.(PROPERTY, gesture);
+                  const next = stepAngle(startText || "180deg", steps);
+                  if (next) onUpdate({ ...layer, angle: next }, gesture);
+                }}
+                dial
               />
             </PropertyRow>
           )}

@@ -964,7 +964,18 @@ export const ICONS = {
   "corner-top-right": corners(["top-right"]),
   "corner-bottom-right": corners(["bottom-right"]),
   "corner-bottom-left": corners(["bottom-left"]),
-  // rotate's angle (its select): derived from the dial (ScrubHandle), its ring and tick at 12px.
+  // An angle (mask-image's and background-image's direction select): rotate's first angle icon (the owner's, from its
+  // select before the Transform panel), derived from the dial (ScrubHandle), its ring and tick at 12px.
+  "rotate-angle": {
+    size: 12,
+    body: (
+      <>
+        <circle cx="6" cy="6" r="5.5" stroke="var(--plt-color-contrast-high)" stroke-opacity="0.2" />
+        {/* As dim as the circle (the owner's call): the select's icon, not the dial that drags (full white). */}
+        <path d="M6 4V2.5" stroke="var(--plt-color-contrast-high)" stroke-opacity="0.2" stroke-linecap="round" />
+      </>
+    ),
+  },
   // rotate's split button: the owner's (rounded, 2026-11-29). One value (`rotate: 30deg`, a turn on the screen):
   // the square turned, over the square as it was. Split, each axis: the accent line (x, y) or dot (z, toward you)
   // it turns on, and the square as it turns on it, in perspective.

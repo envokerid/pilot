@@ -44,7 +44,7 @@ export const DIRECTION_ICONS: Record<Direction, IconName> = {
   "to top left": "mask-to-top-left",
   "left and right": "mask-left-and-right",
   "top and bottom": "mask-top-and-bottom",
-  angle: "object-custom",
+  angle: "rotate-angle",
 };
 
 /** Each position's icon (object-position's), also background-image's radial gradients'. */
@@ -247,6 +247,17 @@ function MaskRows({
                   const next = stepAngle(text || "180deg", delta);
                   if (next) onUpdate({ ...mask, angle: next }, gesture);
                 }}
+                // rotate's dial: dragged, the angle turns with it, a degree a step; back where it started, the earlier value.
+                onScrub={(steps, startText, gesture) => {
+                  if (steps === 0) {
+                    onRevert?.(PROPERTY, gesture);
+                    onRevert?.("mask-composite", gesture);
+                    return;
+                  }
+                  const next = stepAngle(startText || "180deg", steps);
+                  if (next) onUpdate({ ...mask, angle: next }, gesture);
+                }}
+                dial
               />
             </PropertyRow>
           )}

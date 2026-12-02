@@ -96,9 +96,15 @@
     }
   }
 
-  /* No × (two stops left): the value and the variables button 6px from the right edge, as from the left. */
+  /* No × (two stops left): the value 6px from the right edge, as from the left; the variables button 4px, its
+     icon's middle 12px from the edge, in line with the other fields' icons (a field's variables button, a
+     select's chevron, PropertyInputText.css). */
   :scope[data-no-remove] {
     padding-right: 6px;
+
+    .color-chip-token {
+      margin-right: -2px;
+    }
   }
 
   .color-chip-open:focus-visible,

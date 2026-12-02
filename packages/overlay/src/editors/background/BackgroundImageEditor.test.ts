@@ -145,6 +145,28 @@ describe("background-image", () => {
     expect(input("stop 2 position").value).toBe("49%");
   });
 
+  it("a stop's position has the wheel: dragged, it moves by a percent a pixel; let go, the stop takes its place, one undo step", () => {
+    declared["background-image"] = "linear-gradient(to bottom, red 0%, green 50%, blue 100%)";
+    mount();
+    openChip();
+    const handle = panel()?.querySelectorAll(".stop-row .scrub-handle")[0] as HTMLElement;
+    expect(panel()?.querySelectorAll(".stop-row .scrub-handle")).toHaveLength(3);
+    act(() => {
+      handle.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, cancelable: true, button: 0, pointerId: 1, clientY: 100 }));
+    });
+    act(() => {
+      document.body.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, pointerId: 1, clientY: 30 }));
+    });
+    // While it's dragged, the stop stays in its row.
+    expect(last()).toBe("linear-gradient(to bottom, red 70%, green 50%, blue 100%)");
+    act(() => {
+      document.body.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerId: 1 }));
+    });
+    expect(last()).toBe("linear-gradient(to bottom, green 50%, red 70%, blue 100%)");
+    act(() => void history.undo());
+    expect(history.valueOf(element, "background-image")).toBeNull();
+  });
+
   it("a stop's color is a chip: its value without the #, and clicking it opens the color picker", () => {
     mount();
     add();

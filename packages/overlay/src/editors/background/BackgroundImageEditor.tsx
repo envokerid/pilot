@@ -284,9 +284,9 @@ function LayerRows({
               removable={gradient.stops.length > 2}
               onChange={(next, gesture) => setStops(gradient.stops.map((s, j) => (j === i ? next : s)), gesture)}
               // A position typed: the stop moves to where it falls (only if that changes anything).
-              onPlace={(position) => {
+              onPlace={(position, gesture) => {
                 const next = placeStop(gradient.stops, i, position);
-                if (JSON.stringify(next) !== JSON.stringify(gradient.stops)) setStops(next);
+                if (JSON.stringify(next) !== JSON.stringify(gradient.stops)) setStops(next, gesture);
               }}
               onRemove={() => setStops(gradient.stops.filter((_, j) => j !== i))}
               onRevert={(gesture) => onRevert?.(IMAGE, gesture)}
@@ -340,8 +340,11 @@ function StopRow({
   placeholder: string;
   removable: boolean;
   onChange(stop: Stop, gesture?: object): void;
-  /** Its position typed, or stepped and the field left: set, and the stop moved to where it falls (placeStop). */
-  onPlace(position: string): void;
+  /**
+   * Its position typed, stepped and the field left, or dragged and let go: set, and the stop moved to where it
+   * falls (placeStop); a drag's `gesture`, so its move is undone with it.
+   */
+  onPlace(position: string, gesture?: object): void;
   onRemove(): void;
   onRevert(gesture: object): void;
 }) {
@@ -350,6 +353,8 @@ function StopRow({
   // Stepped (↑/↓, the wheel) since the field was focused: the stop takes its place when the field is left, not
   // while it steps (its row would jump away under the arrows). A typed value places it as it's committed.
   const stepped = useRef(false);
+  // Dragged on its handle (the wheel): the drag's gesture, for the stop to take its place when it's let go.
+  const dragged = useRef<object | null>(null);
   return (
     <PropertyRow label={index === 0 ? "stops" : ""} class="stop-row">
       <PropertyInputText
@@ -373,6 +378,21 @@ function StopRow({
           if (!next) return;
           stepped.current = true;
           onChange({ ...stop, position: next }, gesture);
+        }}
+        // The wheel (the owner's ask, 2026-12-02): from the field's value, or where the browser puts the stop,
+        // a percent a step (Shift: 10); back where it started, the earlier value.
+        onScrub={(steps, startText, gesture) => {
+          if (steps === 0) return void onRevert(gesture);
+          const from = startText || (placeholder === "auto" ? "0%" : placeholder);
+          const next = stepField(STOP, stopText(from), steps, "0%");
+          if (!next) return;
+          dragged.current = gesture;
+          onChange({ ...stop, position: next }, gesture);
+        }}
+        onScrubEnd={() => {
+          const gesture = dragged.current;
+          dragged.current = null;
+          if (gesture) onPlace(stop.position, gesture);
         }}
       />
       <ColorChip

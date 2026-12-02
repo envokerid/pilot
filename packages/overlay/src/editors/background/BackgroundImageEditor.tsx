@@ -1,4 +1,4 @@
-import { useRef, useState } from "preact/hooks";
+import { useReducer, useRef, useState } from "preact/hooks";
 import { parseValue } from "../../css/values.ts";
 import { Icon } from "../../ui/components/Icon/Icon.tsx";
 import { LayerList } from "../../ui/components/LayerList/LayerList.tsx";
@@ -76,7 +76,9 @@ function urlOf(text: string): string {
  * × clears the property; `none` declares background-image: none and is the whole value.
  */
 function BackgroundImageEditor(props: PropertyEditorProps) {
-  const mixed = [IMAGE, ...LONGHANDS].some((p) => isMixed(props, p));
+  // Several selected, their images differ: Mixed (+ gives them all a new layer). Their size, position or repeat
+  // differing is said in the panel's field, the layers still editable.
+  const mixed = isMixed(props, IMAGE);
   const entries = readLayers((p) => declaredOf(props, p));
   // Layers picked as custom: their CSS is an image's or a gradient's, so it would be read back as that (and the
   // type select would seem not to take custom). Shown as custom while the editor's open, as mask-image's.
@@ -87,6 +89,8 @@ function BackgroundImageEditor(props: PropertyEditorProps) {
   );
   const layers = list.filter((l): l is BgEntry => l !== "none");
   const [open, setOpen] = useState<number | null>(null);
+  // Picked as custom (or back), the CSS may stay the same: nothing written, so the editor draws itself again.
+  const [, redraw] = useReducer((n: number) => n + 1, 0);
 
   // Every write is the layers whole: each longhand that changes, as one undo step per gesture. × on the last
   // layer clears them all ("": this element doesn't set them), never `none`, which is the type select's.
@@ -119,6 +123,7 @@ function BackgroundImageEditor(props: PropertyEditorProps) {
     const prev = list[index];
     const next = prev && prev !== "none" ? { ...prev, image: layer } : entryOf(layer);
     write(list.map((l, i) => (i === index ? next : l)).filter((l): l is BgEntry => l !== "none"), gesture);
+    redraw(0);
   };
   const setOption = (index: number, option: LayerOption, value: string) => {
     write(layers.map((l, i) => (i === index ? { ...l, [option]: value } : l)));
@@ -156,6 +161,7 @@ function BackgroundImageEditor(props: PropertyEditorProps) {
             <LayerOptionRows
               element={props.element}
               values={props.values}
+              mixed={props.mixed}
               entry={current}
               onOption={(option, value) => setOption(open, option, value)}
             />
@@ -253,7 +259,8 @@ function LayerRows({
         </>
       )}
       {layer !== "none" && layer.type === "radial-gradient" && (
-        <PropertyRow label="position">
+        // `at`, CSS's word (`radial-gradient(at top, …)`): the layer's own `position` row is background-position.
+        <PropertyRow label="at">
           <PropertySelect
             value={layer.at}
             options={POSITIONS}

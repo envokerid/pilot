@@ -14,6 +14,8 @@ let changes: Array<[string, string]>;
 // The page's own CSS (what `declared` was at the first mount) and what Pilot set itself, as the dialog passes them.
 let page: Record<string, string> | null;
 let own: Set<string>;
+// Several selected: the properties whose values differ across them (the dialog's `mixed`); a write evens one out.
+let mixed: Set<string>;
 
 // The editor reads what the element declares from `declared` (the dialog's job), so this stands in for it.
 const mount = () =>
@@ -26,8 +28,10 @@ const mount = () =>
         declared: { ...declared },
         page,
         own,
+        mixed,
         onChange: (p: string, v: string, o?: { gesture?: object }) => {
           changes.push([p, v]);
+          mixed.delete(p);
           if (v) own.add(p);
           else own.delete(p);
           history.apply(element, p, v, o?.gesture);
@@ -45,6 +49,7 @@ beforeEach(() => {
   changes = [];
   page = null;
   own = new Set();
+  mixed = new Set();
   element = document.createElement("div");
   container = document.createElement("div");
   document.body.append(element, container);
@@ -185,6 +190,16 @@ describe("background-image", () => {
     expect(container.querySelector(".layer-chip-hint")?.textContent).toBe("hero.jpg");
   });
 
+  it("a gradient picked as custom stays custom, its CSS in the field, though nothing new is written", () => {
+    declared["background-image"] = "linear-gradient(to bottom, #000000, #ffffff)";
+    mount();
+    openChip();
+    pickType("custom");
+    expect(changes).toEqual([]);
+    expect(chips()).toEqual(["custom"]);
+    expect(input("background image value")?.value).toBe("linear-gradient(to bottom, #000000, #ffffff)");
+  });
+
   it("what the page sets some other way is a custom chip; none is its own, with no +; × on the last clears it", () => {
     declared["background-image"] = "linear-gradient(var(--tw-gradient-stops))";
     mount();
@@ -248,6 +263,26 @@ describe("background-image", () => {
       ["background-image", ""],
       ["background-size", ""],
     ]);
+  });
+
+  it("several selected: differing images are Mixed, + gives them all a layer; a differing size is said in its field", () => {
+    declared = { "background-image": "" };
+    mixed.add("background-image");
+    mount();
+    expect(container.querySelector(".layer-mixed")).not.toBeNull();
+    add();
+    expect(changes).toEqual([["background-image", 'url("")']]);
+    expect(chips()).toEqual(["image"]);
+    expect(panel()).not.toBeNull();
+  });
+
+  it("several selected with the same image, their sizes differing: the layer's editable, its size says Mixed", () => {
+    declared = { "background-image": 'url("a.jpg")', "background-size": "" };
+    mixed.add("background-size");
+    mount();
+    expect(chips()).toEqual(["image"]);
+    openChip();
+    expect(panel()?.querySelector('[role="combobox"][aria-label="size"]')?.textContent).toContain("Mixed");
   });
 
   it("is found by background-image, bg-image, its layers' longhands and Tailwind's classes for them", () => {

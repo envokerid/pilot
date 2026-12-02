@@ -214,6 +214,28 @@ function splitTopLevel(text: string): string[] {
   return parts;
 }
 
+/** A part of several that's a function: a variable or math (`var(--space-4)`, `calc(100% - 10px)`). */
+const PART_FUNCTION = /^(?:var|calc|min|max|clamp|env)\(.*\)$/i;
+
+/** A value's parts, by spaces (or Tailwind's `_`) outside parentheses: `var(--a) calc(100% - 4px)` is two. */
+function spaceParts(text: string): string[] {
+  const parts: string[] = [];
+  let depth = 0;
+  let current = "";
+  for (const ch of text.trim()) {
+    if (ch === "(") depth++;
+    else if (ch === ")") depth--;
+    if (depth === 0 && (ch === " " || ch === "_")) {
+      if (current) parts.push(current);
+      current = "";
+      continue;
+    }
+    current += ch;
+  }
+  if (current) parts.push(current);
+  return parts;
+}
+
 /** parseValue for the kinds that aren't lengths (keywords and functions are handled before). */
 function parseOther(kind: NonLengthKind, negative: boolean, t: string): string | null {
   const integer = /^-?\d+$/.test(t) ? Number(t) : null;
@@ -260,22 +282,24 @@ function parseOther(kind: NonLengthKind, negative: boolean, t: string): string |
       // A factor (`1.5`, `-1` mirrors) or a percentage (`150%`).
       return /^-?\d*\.?\d+%?$/.test(t) ? t.replace(/^(-?)0*(\d)/, "$1$2") : null;
     case "position": {
-      // Up to four parts: side keywords, lengths (a bare number is px) and
-      // percentages, by spaces or Tailwind's `_`.
-      const parts = t.replace(/_/g, " ").trim().split(" ");
+      // Up to four parts: side keywords, lengths (a bare number is px),
+      // percentages and functions (`var(--space-4)`, `calc(…)`), by spaces or Tailwind's `_`.
+      const parts = spaceParts(t);
       if (parts.length > 4) return null;
       const length = lengthPattern(negative);
       const out = parts.map((p) =>
-        POSITION_KEYWORDS.includes(p) ? p : /^-?\d*\.?\d+$/.test(p) ? `${p}px` : length.test(p) || /^-?\d*\.?\d+%$/.test(p) ? p : null,
+        POSITION_KEYWORDS.includes(p) ? p : /^-?\d*\.?\d+$/.test(p) ? `${p}px` : length.test(p) || /^-?\d*\.?\d+%$/.test(p) || PART_FUNCTION.test(p) ? p : null,
       );
       return out.every((p) => p !== null) ? out.join(" ") : null;
     }
     case "pair": {
-      // One or two parts, each auto, a length (a bare number is px) or a percentage, by spaces or Tailwind's `_`.
-      const parts = t.replace(/_/g, " ").trim().split(" ");
+      // One or two parts, each auto, a length (a bare number is px), a percentage or a function, by spaces or Tailwind's `_`.
+      const parts = spaceParts(t);
       if (parts.length > 2) return null;
       const length = lengthPattern(negative);
-      const out = parts.map((p) => (p === "auto" ? p : /^-?\d*\.?\d+$/.test(p) ? `${p}px` : length.test(p) || /^-?\d*\.?\d+%$/.test(p) ? p : null));
+      const out = parts.map((p) =>
+        p === "auto" ? p : /^-?\d*\.?\d+$/.test(p) ? `${p}px` : length.test(p) || /^-?\d*\.?\d+%$/.test(p) || PART_FUNCTION.test(p) ? p : null,
+      );
       return out.every((p) => p !== null) ? out.join(" ") : null;
     }
     case "percent": {

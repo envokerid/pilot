@@ -22,6 +22,15 @@ describe("parseValue", () => {
     expect(stepValue("will-change", "opacity", 1, undefined)).toBeNull();
   });
 
+  it("position and size (background's): a variable or math as one of the parts", () => {
+    expect(parseValue("background-position", "var(--space-4) center")).toBe("var(--space-4) center");
+    expect(parseValue("background-position", "calc(100% - 10px) top")).toBe("calc(100% - 10px) top");
+    expect(parseValue("background-size", "var(--space-4) 20")).toBe("var(--space-4) 20px");
+    expect(parseValue("background-size", "50%_auto")).toBe("50% auto");
+    expect(parseValue("background-size", "10px 20px 30px")).toBeNull();
+    expect(parseValue("background-size", "abc")).toBeNull();
+  });
+
   it("position (object-position): sides, lengths and percentages, Tailwind's _ as a space", () => {
     expect(parseValue("object-position", "Top Left")).toBe("top left");
     expect(parseValue("object-position", "25%_75%")).toBe("25% 75%");

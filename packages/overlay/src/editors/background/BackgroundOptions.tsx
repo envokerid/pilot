@@ -82,9 +82,10 @@ export const OPTION_ALIASES = [
 export function LayerOptionRows({
   element,
   values,
+  mixed,
   entry,
   onOption,
-}: Pick<PropertyEditorProps, "element" | "values"> & {
+}: Pick<PropertyEditorProps, "element" | "values" | "mixed"> & {
   entry: BgEntry;
   onOption(option: LayerOption, value: string): void;
 }) {
@@ -92,7 +93,8 @@ export function LayerOptionRows({
     <>
       {OPTION_NAMES.map((option) => {
         const { property } = OPTIONS[option];
-        const props = { element, values, declared: { [property]: entry[option] }, onChange: (_: string, value: string) => onOption(option, value) };
+        // Several selected whose values differ: the field says Mixed (the dialog's `mixed`).
+        const props = { element, values, mixed, declared: { [property]: entry[option] }, onChange: (_: string, value: string) => onOption(option, value) };
         if (option === "repeat") return <KeywordEditor key={option} {...props} property={property} config={{ options: BACKGROUND_REPEAT_VALUES, name: option }} />;
         return <PresetEditor key={option} {...props} config={option === "size" ? SIZE : POSITION} />;
       })}

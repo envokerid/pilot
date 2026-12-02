@@ -197,6 +197,8 @@ Items marked *(chat loop)* were for an agent's chat running Pilot over MCP, up t
 - [ ] Tailwind v3 configs' tokens (JavaScript: they'd have to run)
 - [x] *(chat loop)* `/pilot` in any agent with skills: `init` wrote the skill for Codex and Cursor (`.agents/skills`), Claude Code and Copilot
 - [x] Comment threads keep the agent's session: each reply resumes it, so the agent remembers the thread (agent runs)
+- [x] Sounds, opt-in (`mountPilot({ sounds: true })`): sent, done, reply, stuck ([handoff.md](handoff.md), *Sounds*)
+- [x] The wheel clicks while dragged, a click per line
 
 ## Distribution
 

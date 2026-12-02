@@ -18,6 +18,25 @@ export type AgentKind = "claude" | "codex" | "cursor";
 
 export const AGENT_KINDS: readonly AgentKind[] = ["claude", "codex", "cursor"];
 
+/**
+ * An agent's server (Codex's app server): started once by Pilot, in the
+ * project, listening on 127.0.0.1 only, behind a token only Pilot and its
+ * runs know (a page in the browser can't reach it). Its runs have its
+ * settings, so it gets the sandbox a run would have.
+ */
+export interface AgentServer {
+  /** The arguments that start it: `tokenFile` holds the token a run must give. */
+  args(options: { tokenFile: string; platform?: NodeJS.Platform }): string[];
+  /** Its address, once it printed it. */
+  address(output: string): string | null;
+  /**
+   * The arguments of a run joining it at `address`, the token in the
+   * environment variable `tokenEnv`. Null when the run needs what a run
+   * joining it can't take (images): it starts the agent instead.
+   */
+  run(address: string, tokenEnv: string, options: RunOptions): string[] | null;
+}
+
 /** What a run printed, read: the session to resume, the agent's last message, or what went wrong. */
 export interface RunOutput {
   session?: string;
@@ -82,6 +101,28 @@ export interface AgentCli {
   args(options: RunOptions): string[];
   /** Reads what a run printed. */
   parse(stdout: string): RunOutput;
+  /** The prompt as the run reads it on stdin (default: as is). */
+  input?(prompt: string): string;
+  /**
+   * Whether `line` of its output is the run's last event: the reply is read
+   * then, not when the process exits, which takes up to a second more
+   * (docs/handoff.md, *Agent runs*, *Warm starts*).
+   */
+  ends(line: string): boolean;
+  /**
+   * Started before its job, it waits for its prompt and has its startup done
+   * by then, so Pilot keeps one started (warm.ts). False for a tool that
+   * does its starting once it has read its prompt: started early, it gains
+   * nothing (measured).
+   */
+  warm: boolean;
+  /**
+   * A server of its own that runs join instead of starting the agent (its
+   * startup done once): Pilot starts it in the project with the sandbox a
+   * run has, and a run joins it when it can (warm.ts). None: each run starts
+   * the agent.
+   */
+  server?: AgentServer;
   /**
    * Where it reads skills from (each a folder of `<name>/SKILL.md`): in the
    * project (its folder and each above it, up to the repository's root) and
@@ -155,6 +196,11 @@ function parseStream(stdout: string): RunOutput {
   }
   if (!session && !reply && !error) error = lastLines(stdout) || NOTHING_PRINTED;
   return { session, reply, error, ...(refused?.length ? { refused } : {}) };
+}
+
+/** Claude Code's and Cursor's last event: the `result`. */
+function isResult(line: string): boolean {
+  return jsonLine(line)?.type === "result";
 }
 
 /** Codex prints JSON lines: `thread.started` (the session), `agent_message` items, errors. */
@@ -261,8 +307,11 @@ export const AGENTS: Record<AgentKind, AgentCli> = {
     // same, but older versions don't know it). Reading the user's skills is allowed, read-only: its
     // chat would ask before a skill reads its other files there, and a run can't answer.
     // Partial messages: its output comes while it thinks too, so Pilot sees a long think isn't a stalled run (Job.activeAt).
+    // Its prompt as a stream-json message: with a text prompt, a run started early quits after 3s without one, and
+    // it starts slower even when the prompt is there at once.
     args: ({ resume, readDirs = [] }) => [
       "-p",
+      "--input-format", "stream-json",
       "--output-format", "stream-json",
       "--verbose",
       "--include-partial-messages",
@@ -272,6 +321,9 @@ export const AGENTS: Record<AgentKind, AgentCli> = {
       ...(resume ? ["--resume", resume] : []),
     ],
     parse: parseStream,
+    input: (prompt) => `${JSON.stringify({ type: "user", message: { role: "user", content: prompt } })}\n`,
+    ends: isResult,
+    warm: true,
     skills: { project: [".claude/skills"], home: [".claude/skills"] },
     invokeSkill: (name) => `/${name}`,
     projectSettings: ".claude/settings.local.json",
@@ -300,6 +352,24 @@ export const AGENTS: Record<AgentKind, AgentCli> = {
       "-",
     ],
     parse: parseCodex,
+    ends: (line) => /^turn\.(completed|failed)$/.test(String(jsonLine(line)?.type)),
+    // `exec` reads its prompt to the end before it starts anything: started early, it gains nothing (measured). Its app
+    // server is warm instead: a run joining it answers about 1.2s sooner. A run joining it takes only its prompt, a
+    // session to resume and output options (not `-s`, `-c`, `-i`): its server has the sandbox, the same as a run's.
+    warm: false,
+    server: {
+      args: ({ tokenFile, platform = process.platform }) => [
+        "app-server",
+        "-c", 'sandbox_mode="workspace-write"',
+        ...(platform === "win32" ? ["-c", 'windows.sandbox="unelevated"'] : []),
+        "--listen", "ws://127.0.0.1:0",
+        "--ws-auth", "capability-token",
+        "--ws-token-file", tokenFile,
+      ],
+      address: (output) => /ws:\/\/127\.0\.0\.1:\d+/.exec(output)?.[0] ?? null,
+      run: (address, tokenEnv, { resume, images = [] }) =>
+        images.length ? null : ["exec", "--remote", address, "--remote-auth-token-env", tokenEnv, "--json", ...(resume ? ["resume", resume] : []), "-"],
+    },
     skills: { project: [".agents/skills"], home: [".agents/skills", ".codex/skills"] },
     invokeSkill: (name) => "$" + name,
     projectSettings: ".codex/config.toml",
@@ -321,6 +391,9 @@ export const AGENTS: Record<AgentKind, AgentCli> = {
     // allow (it can't ask): writes outside the project, web fetches, shell commands. Checked on all three.
     args: ({ resume }) => ["-p", "--output-format", "stream-json", "--trust", "--sandbox", "disabled", ...(resume ? ["--resume", resume] : [])],
     parse: parseStream,
+    ends: isResult,
+    // It waits for its prompt, but does most of its starting once it has read it: started early, it answered no sooner (measured).
+    warm: false,
     skills: { project: [".agents/skills", ".cursor/skills"], home: [".cursor/skills"] },
     invokeSkill: (name) => `/${name}`,
     projectSettings: ".cursor/cli.json",
@@ -437,58 +510,159 @@ export interface ExecResult {
   killed: boolean;
 }
 
+/** What a run gives: its output, and when its process is gone (it may still be ending when its output is: see RunInput.until). */
+export interface ProcessRun extends ExecResult {
+  /** Resolves once the process has exited. */
+  exited: Promise<void>;
+}
+
+export interface RunInput {
+  signal?: AbortSignal;
+  timeoutMs?: number;
+  onStdout?(chunk: string): void;
+  onStderr?(chunk: string): void;
+  /**
+   * The output line that ends the run (the agent's last event): the run is
+   * over then, not when the process exits, which can take a second more.
+   * The process ends on its own meanwhile (`exited`); the signal and the
+   * timeout still stop it.
+   */
+  until?(line: string): boolean;
+}
+
 /**
- * Runs an executable with `input` on stdin. A `.cmd`/`.bat` (npm's global
- * installs on Windows) can only run through a shell: its arguments are then
- * quoted; they're Pilot's own flags, session ids and paths, never the prompt,
- * which always goes on stdin (no quoting, no length limit).
+ * An agent's process, started and waiting for its input on stdin: given at
+ * once (exec), or later, when Pilot started it before its job (a warm start,
+ * see warm.ts). What it prints before is kept for the run.
  */
-export function exec(
-  bin: string,
-  args: string[],
-  options: { cwd?: string; input?: string; signal?: AbortSignal; timeoutMs?: number; env?: NodeJS.ProcessEnv; onStdout?(chunk: string): void; onStderr?(chunk: string): void } = {},
-): Promise<ExecResult> {
-  return new Promise((resolve) => {
-    const shell = process.platform === "win32" && /\.(cmd|bat)$/i.test(bin);
-    const child = shell
-      ? spawn([bin, ...args].map(quoteForCmd).join(" "), { cwd: options.cwd, shell: true, windowsHide: true, env: options.env ?? childEnv() })
-      : spawn(bin, args, { cwd: options.cwd, windowsHide: true, env: options.env ?? childEnv() });
-    let stdout = "";
-    let stderr = "";
-    let killed = false;
-    // Stop (the designer took the job back) and the run's timeout end the agent, not only what Pilot started: on
-    // Windows a `.cmd` runs in a shell, and killing the shell leaves the agent running (and its output open, so the
-    // run never ends). The whole tree goes there, as it does for a process of its own elsewhere.
-    const kill = () => {
-      killed = true;
-      if (process.platform === "win32" && child.pid) spawnSync("taskkill", ["/pid", String(child.pid), "/T", "/F"], { windowsHide: true, stdio: "ignore" });
-      else child.kill();
-    };
-    child.stdout?.on("data", (d: Buffer) => {
-      const text = d.toString();
-      stdout += text;
-      options.onStdout?.(text);
-    });
-    child.stderr?.on("data", (d: Buffer) => {
-      const text = d.toString();
-      stderr += text;
-      options.onStderr?.(text);
-    });
-    const timer = options.timeoutMs ? setTimeout(kill, options.timeoutMs) : null;
-    options.signal?.addEventListener("abort", kill, { once: true });
-    const finish = (code: number | null) => {
-      if (timer) clearTimeout(timer);
-      options.signal?.removeEventListener("abort", kill);
-      resolve({ stdout, stderr, code, killed });
+export interface AgentProcess {
+  readonly args: readonly string[];
+  /** It ended (on its own, or killed) before it was given its input. */
+  readonly ended: boolean;
+  /** Gives it its input (stdin, then closed) and reads its output. Once only. */
+  run(input: string, options?: RunInput): Promise<ProcessRun>;
+  /** Stops it (and, on Windows, what its shell started). */
+  kill(): void;
+}
+
+/**
+ * Starts an executable, its stdin open for `run()`. A `.cmd`/`.bat` (npm's
+ * global installs on Windows) can only run through a shell: its arguments are
+ * then quoted; they're Pilot's own flags, session ids and paths, never the
+ * prompt, which always goes on stdin (no quoting, no length limit).
+ */
+export function startProcess(bin: string, args: string[], options: { cwd?: string; env?: NodeJS.ProcessEnv } = {}): AgentProcess {
+  const command = shellLine(bin, args);
+  const child = command
+    ? spawn(command, { cwd: options.cwd, shell: true, windowsHide: true, env: options.env ?? childEnv() })
+    : spawn(bin, args, { cwd: options.cwd, windowsHide: true, env: options.env ?? childEnv() });
+  let stdout = "";
+  let stderr = "";
+  let killed = false;
+  let code: number | null = null;
+  let closed = false;
+  let started = false;
+  let listener: RunInput = {};
+  let line = "";
+  let onLine: ((line: string) => void) | null = null;
+  const exited = new Promise<void>((resolve) => {
+    const finish = (c: number | null) => {
+      if (closed) return;
+      closed = true;
+      code = c;
+      resolve();
     };
     child.on("error", (e) => {
       stderr += String(e);
       finish(-1);
     });
     child.on("close", finish);
-    child.stdin?.on("error", () => {});
-    child.stdin?.end(options.input ?? "");
   });
+  child.stdout?.on("data", (d: Buffer) => {
+    const text = d.toString();
+    stdout += text;
+    listener.onStdout?.(text);
+    if (!onLine) return;
+    line += text;
+    let end = line.indexOf("\n");
+    while (end >= 0) {
+      onLine(line.slice(0, end));
+      line = line.slice(end + 1);
+      end = line.indexOf("\n");
+    }
+  });
+  child.stderr?.on("data", (d: Buffer) => {
+    const text = d.toString();
+    stderr += text;
+    listener.onStderr?.(text);
+  });
+  child.stdin?.on("error", () => {});
+  // Stop (the designer took the job back) and the run's timeout end the agent, not only what Pilot started: on
+  // Windows a `.cmd` runs in a shell, and killing the shell leaves the agent running (and its output open, so the
+  // run never ends). The whole tree goes there, as it does for a process of its own elsewhere.
+  const kill = () => {
+    if (closed) return;
+    killed = true;
+    if (process.platform === "win32" && child.pid) spawnSync("taskkill", ["/pid", String(child.pid), "/T", "/F"], { windowsHide: true, stdio: "ignore" });
+    else child.kill();
+  };
+  return {
+    args,
+    get ended() {
+      return closed;
+    },
+    kill,
+    run(input, options = {}) {
+      if (started) throw new Error("This process was already given its input.");
+      started = true;
+      listener = options;
+      const timer = options.timeoutMs ? setTimeout(kill, options.timeoutMs) : null;
+      options.signal?.addEventListener("abort", kill, { once: true });
+      if (options.signal?.aborted) kill();
+      void exited.then(() => {
+        if (timer) clearTimeout(timer);
+        options.signal?.removeEventListener("abort", kill);
+      });
+      const result = (): ProcessRun => ({ stdout, stderr, code, killed, exited });
+      return new Promise((resolve) => {
+        if (options.until) {
+          const until = options.until;
+          onLine = (l) => {
+            if (until(l)) resolve(result());
+          };
+          // What it printed before it was given its input, line by line too.
+          const before = stdout;
+          stdout = "";
+          for (const chunk of before.split(/(?<=\n)/)) {
+            stdout += chunk;
+            if (chunk.endsWith("\n")) onLine(chunk.slice(0, -1));
+            else line = chunk;
+          }
+        }
+        void exited.then(() => resolve(result()));
+        child.stdin?.end(input);
+      });
+    },
+  };
+}
+
+/** Runs an executable with `input` on stdin, to its end (see startProcess). */
+export function exec(
+  bin: string,
+  args: string[],
+  options: { cwd?: string; input?: string; env?: NodeJS.ProcessEnv } & RunInput = {},
+): Promise<ExecResult> {
+  const { cwd, env, input, ...run } = options;
+  return startProcess(bin, args, { cwd, env }).run(input ?? "", run);
+}
+
+/**
+ * The command line that runs `bin` through a shell, for a `.cmd`/`.bat` on
+ * Windows (npm's global installs), its arguments quoted; null for anything
+ * else, which runs as is.
+ */
+export function shellLine(bin: string, args: readonly string[], platform: NodeJS.Platform = process.platform): string | null {
+  return platform === "win32" && /\.(cmd|bat)$/i.test(bin) ? [bin, ...args].map(quoteForCmd).join(" ") : null;
 }
 
 /** One argument for cmd.exe: in double quotes when it needs them. */

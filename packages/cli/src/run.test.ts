@@ -28,11 +28,16 @@ const changeSet = (id: string, extra: Partial<ChangeSet> = {}): ChangeSet => ({
  */
 const FAKE = `#!/usr/bin/env node
 const fs = require("node:fs");
+// Started: logged with when, so a test sees a run that started before its job (a warm start).
+const startedAt = Date.now();
+fs.appendFileSync(process.env.FAKE_LOG + ".started", JSON.stringify({ pid: process.pid, at: startedAt }) + "\\n");
 let prompt = "";
 process.stdin.on("data", (d) => (prompt += d));
 process.stdin.on("end", () => {
   const args = process.argv.slice(2);
-  fs.appendFileSync(process.env.FAKE_LOG, JSON.stringify({ args, prompt }) + "\\n");
+  // Claude Code's prompt as a stream-json message (a JSON line), as Pilot writes it.
+  if (args.includes("stream-json") && args[args.indexOf("--input-format") + 1] === "stream-json") prompt = JSON.parse(prompt).message.content;
+  fs.appendFileSync(process.env.FAKE_LOG, JSON.stringify({ args, prompt, startedAt, promptAt: Date.now() }) + "\\n");
   const runs = fs.readFileSync(process.env.FAKE_LOG, "utf8").trim().split("\\n").length;
   const resume = args.includes("--resume") ? args[args.indexOf("--resume") + 1] : null;
   const session = resume || "aaaaaaaa-0000-0000-0000-00000000000" + runs;
@@ -45,7 +50,36 @@ process.stdin.on("end", () => {
   const ask = prompt.includes("ASK") ? '\\n\\n\`\`\`pilot\\n{"question": {"text": "All cards, or only this one?", "choices": ["All of them", "Only this"]}}\\n\`\`\`' : "";
   say({ type: "assistant", message: { content: [{ type: "text", text: "Done, run " + runs + "." + ask }] } });
   say({ type: "result", is_error: false, result: "Done." });
+  // LINGER: the process takes its time to end after its last event, as real ones do.
+  if (prompt.includes("LINGER")) setTimeout(() => {}, 4000);
 });
+`;
+
+/**
+ * A stand-in for Codex's tool: `app-server` says its address (and logs its
+ * pid and arguments), then waits; `exec` logs its arguments, whether it had
+ * the server's token, and the prompt, and prints Codex's events.
+ */
+const CODEX_FAKE = `#!/usr/bin/env node
+const fs = require("node:fs");
+const args = process.argv.slice(2);
+const log = (o) => fs.appendFileSync(process.env.FAKE_LOG, JSON.stringify(o) + "\\n");
+if (args[0] === "app-server") {
+  const file = args[args.indexOf("--ws-token-file") + 1];
+  log({ server: true, pid: process.pid, args, token: fs.readFileSync(file, "utf8") });
+  console.error("codex app-server (WebSockets)\\n  listening on: ws://127.0.0.1:45999");
+  setInterval(() => {}, 1000);
+} else {
+  let prompt = "";
+  process.stdin.on("data", (d) => (prompt += d));
+  process.stdin.on("end", () => {
+    log({ args, prompt, token: process.env.PILOT_AGENT_SERVER_TOKEN ?? null });
+    const say = (o) => console.log(JSON.stringify(o));
+    say({ type: "thread.started", thread_id: "cccccccc-0000-0000-0000-000000000001" });
+    say({ type: "item.completed", item: { type: "agent_message", text: "Done." } });
+    say({ type: "turn.completed" });
+  });
+}
 `;
 
 /**
@@ -53,16 +87,16 @@ process.stdin.on("end", () => {
  * Linux; on Windows, which runs no shebang, a `.cmd` that runs it with Node (the way npm installs a tool there, so
  * Pilot's runs go through a shell, as they do for real).
  */
-function standIn(dir: string): string {
+function standIn(dir: string, name = "claude", script = FAKE): string {
   if (process.platform !== "win32") {
-    const bin = join(dir, "claude");
-    writeFileSync(bin, FAKE);
+    const bin = join(dir, name);
+    writeFileSync(bin, script);
     chmodSync(bin, 0o755);
     return bin;
   }
-  writeFileSync(join(dir, "claude.cjs"), FAKE.replace(/^#!.*\n/, ""));
-  const bin = join(dir, "claude.cmd");
-  writeFileSync(bin, `@"${process.execPath}" "%~dp0claude.cjs" %*\r\n`);
+  writeFileSync(join(dir, `${name}.cjs`), script.replace(/^#!.*\n/, ""));
+  const bin = join(dir, `${name}.cmd`);
+  writeFileSync(bin, `@"${process.execPath}" "%~dp0${name}.cjs" %*\r\n`);
   return bin;
 }
 
@@ -111,19 +145,20 @@ const until = async (check: () => unknown, ms = 5000) => {
   }
 };
 
-async function setup() {
+async function setup(agent: "claude" | "codex" = "claude") {
   const port = nextPort++;
   const dir = mkdtempSync(join(tmpdir(), "pilot-runner-"));
   const project = join(dir, "app");
   const { mkdirSync } = await import("node:fs");
   mkdirSync(project);
   writeFileSync(join(project, "package.json"), "{}");
-  const bin = standIn(dir);
+  const bin = agent === "codex" ? standIn(dir, "codex", CODEX_FAKE) : standIn(dir);
   const log = join(dir, "runs.log");
   writeFileSync(log, "");
+  writeFileSync(`${log}.started`, "");
   process.env.FAKE_LOG = log;
   const lines: string[] = [];
-  const runner = await startRunner({ cwd: project, port, url: APP, agent: "claude", bin, configFile: join(dir, "config.json"), out: (l) => lines.push(l) });
+  const runner = await startRunner({ cwd: project, port, url: APP, agent, bin, configFile: join(dir, "config.json"), out: (l) => lines.push(l) });
   cleanup.push(() => runner.close());
   const page = fakePage(port);
   await page.ready;
@@ -132,8 +167,14 @@ async function setup() {
       .trim()
       .split("\n")
       .filter(Boolean)
-      .map((l) => JSON.parse(l) as { args: string[]; prompt: string });
-  return { port, page, runs, lines, runner };
+      .map((l) => JSON.parse(l) as { args: string[]; prompt: string; startedAt: number; promptAt: number; server?: boolean; pid?: number; token?: string | null });
+  const started = () =>
+    readFileSync(`${log}.started`, "utf8")
+      .trim()
+      .split("\n")
+      .filter(Boolean)
+      .map((l) => JSON.parse(l) as { pid: number; at: number });
+  return { port, page, runs, started, lines, runner };
 }
 
 describe("npx usepilot: Pilot runs the agent for each job", () => {
@@ -183,6 +224,73 @@ describe("npx usepilot: Pilot runs the agent for each job", () => {
     expect(both.filter((r) => r.args.includes("--resume")).length).toBe(1);
   });
 
+
+  it("runs a job in the agent's process started before it came (a warm start), and starts the next one", async () => {
+    const { page, runs, started } = await setup();
+    await until(() => started().length >= 1);
+    await new Promise((r) => setTimeout(r, 300));
+    const sent = Date.now();
+    await page.post("/jobs", { id: "w1", changeSet: changeSet("w1") });
+    await until(() => page.job("w1")?.status === "done");
+    const [run] = runs();
+    expect(run?.startedAt).toBeLessThan(sent);
+    expect(run?.prompt).toContain("padding-top");
+    // Its replacement, and one resuming the session the job left for the next edit.
+    await until(() => started().length >= 3);
+    await page.post("/jobs", { id: "w2", changeSet: changeSet("w2") });
+    await until(() => page.job("w2")?.status === "done");
+    const second = runs()[1];
+    expect(second?.args).toEqual(expect.arrayContaining(["--resume", "aaaaaaaa-0000-0000-0000-000000000001"]));
+    expect(second?.startedAt).toBeLessThan(second?.promptAt as number);
+    expect(second?.prompt).toContain("Guidelines: the same as for the earlier edits in this session");
+  });
+
+  it("stops the processes started ahead when Pilot stops", async () => {
+    const { started, runner } = await setup();
+    await until(() => started().length >= 1);
+    await runner.close();
+    const alive = (pid: number) => {
+      try {
+        process.kill(pid, 0);
+        return true;
+      } catch {
+        return false;
+      }
+    };
+    await until(() => started().every((s) => !alive(s.pid)));
+  });
+
+  it("runs Codex's jobs through its app server, started in the project with a run's sandbox, behind a token; stopped with Pilot", async () => {
+    const { page, runs, runner } = await setup("codex");
+    await until(() => runs().some((r) => r.server));
+    const server = runs().find((r) => r.server);
+    expect(server?.args.join(" ")).toContain('-c sandbox_mode="workspace-write" --listen ws://127.0.0.1:0 --ws-auth capability-token');
+    await new Promise((r) => setTimeout(r, 300));
+    await page.post("/jobs", { id: "x1", changeSet: changeSet("x1") });
+    await until(() => page.job("x1")?.status === "done");
+    const run = runs().find((r) => !r.server);
+    expect(run?.args.slice(0, 3)).toEqual(["exec", "--remote", "ws://127.0.0.1:45999"]);
+    expect(run?.args).not.toContain("-s");
+    expect(run?.token).toBe(server?.token);
+    expect(page.job("x1")?.session).toEqual({ agent: "codex", id: "cccccccc-0000-0000-0000-000000000001" });
+    await runner.close();
+    await until(() => {
+      try {
+        process.kill(server?.pid as number, 0);
+        return false;
+      } catch {
+        return true;
+      }
+    });
+  });
+
+  it("reports a job done at the agent's last event, not when its process has ended", async () => {
+    const { page } = await setup();
+    const sent = Date.now();
+    await page.post("/jobs", { id: "l1", changeSet: changeSet("l1", { note: "LINGER" }) });
+    await until(() => page.job("l1")?.status === "done");
+    expect(Date.now() - sent).toBeLessThan(3000);
+  });
 
   it("runs an edit job and reports it done, with the agent's reply and session", async () => {
     const { page, runs, lines } = await setup();

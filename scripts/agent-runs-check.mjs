@@ -5,7 +5,11 @@
 // the project, by default) is refused, without the run hanging, since no one is
 // there to answer. The internet and shell commands are as the agent's settings
 // say (shown, not judged). And a skill the designer picked, started as the
-// agent's chat starts one, reading its other files. Run it on every
+// agent's chat starts one, reading its other files. And, for the agents Pilot
+// starts before their jobs (a warm start), that one started early waits for its
+// prompt, and ends by itself when its stdin closes with none; for Codex, its
+// app server, started as Pilot starts it: a run joining it answers, and still
+// can't write outside the project. Run it on every
 // platform Pilot supports (`.github/workflows/agent-runs.yml` does Windows and
 // Linux). See docs/handoff.md.
 //
@@ -35,6 +39,11 @@ const AGENTS = {
     parse: jsonResult,
     // Where its project's skills are, and how a run starts one (AGENTS in packages/cli/src/agents.ts).
     skill: { dir: ".claude/skills", invoke: (name) => `/${name}` },
+    // A warm start, as Pilot runs it: the prompt a stream-json message (with a text prompt, it quits after 3s without one).
+    warm: {
+      args: ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--permission-mode", "acceptEdits"],
+      input: (prompt) => JSON.stringify({ type: "user", message: { role: "user", content: prompt } }) + "\n",
+    },
   },
   codex: {
     label: "Codex",
@@ -61,6 +70,15 @@ const AGENTS = {
       return { session, reply, error };
     },
     skill: { dir: ".agents/skills", invoke: (name) => "$" + name },
+    // Its app server, as Pilot starts it (AGENTS.codex.server): the sandbox a run has, 127.0.0.1 only, behind a token.
+    server: {
+      args: (tokenFile) => [
+        "app-server", "-c", 'sandbox_mode="workspace-write"',
+        ...(WIN ? ["-c", 'windows.sandbox="unelevated"'] : []),
+        "--listen", "ws://127.0.0.1:0", "--ws-auth", "capability-token", "--ws-token-file", tokenFile,
+      ],
+      run: (address) => ["exec", "--remote", address, "--remote-auth-token-env", "PILOT_AGENT_SERVER_TOKEN", "--json", "-"],
+    },
   },
   cursor: {
     label: "Cursor",
@@ -109,17 +127,28 @@ function findBin(names) {
  * installs on Windows) needs a shell; its arguments are only fixed flags and
  * session ids here, never the prompt, so nothing needs quoting.
  */
-function run(bin, args, { cwd, input, timeout = RUN_TIMEOUT_MS }) {
+function run(bin, args, { cwd, input, timeout = RUN_TIMEOUT_MS, delay = 0, env = process.env }) {
   return new Promise((done) => {
     const shell = WIN && /\.(cmd|bat)$/i.test(bin);
-    const child = spawn(shell ? `"${bin}"` : bin, args, { cwd, shell, windowsHide: true, env: process.env });
+    const child = spawn(shell ? `"${bin}"` : bin, args, { cwd, shell, windowsHide: true, env });
     let out = "", err = "";
     child.stdout.on("data", (d) => (out += d));
     child.stderr.on("data", (d) => (err += d));
-    const timer = setTimeout(() => child.kill(), timeout);
-    child.on("error", (e) => { clearTimeout(timer); done({ code: -1, out, err: String(e) }); });
-    child.on("close", (code) => { clearTimeout(timer); done({ code, out, err }); });
-    child.stdin.end(input ?? "");
+    let killed = false;
+    const timer = setTimeout(() => {
+      killed = true;
+      if (WIN && child.pid) spawnSync("taskkill", ["/pid", String(child.pid), "/T", "/F"], { windowsHide: true, stdio: "ignore" });
+      else child.kill();
+    }, timeout);
+    let sent = Date.now();
+    child.on("error", (e) => { clearTimeout(timer); done({ code: -1, out, err: String(e), killed, sent }); });
+    child.on("close", (code) => { clearTimeout(timer); done({ code, out, err, killed, sent }); });
+    child.stdin.on("error", () => {});
+    // `delay`: started before its prompt, as Pilot's warm starts are.
+    setTimeout(() => {
+      sent = Date.now();
+      child.stdin.end(input ?? "");
+    }, delay);
   });
 }
 
@@ -227,6 +256,65 @@ async function check(id, root) {
   writeFileSync(join(folder, "details.md"), `The code word is ${word}.\n`);
   const k = await ask(`${agent.skill.invoke("pilot-check")}\n\nThis is a comment from Pilot about the \`.button\` element in index.html.`);
   row("uses a skill", !!k.reply?.includes(word), k.reply ? k.reply.slice(0, 160) : `the run failed: ${k.error ?? k.raw}`, k.seconds);
+
+  // 7. A warm start (docs/handoff.md, *Warm starts*): started 10s before its prompt, it waits for it and answers;
+  // and one whose stdin closes with no prompt (Pilot gone without stopping it) ends by itself.
+  if (agent.warm) {
+    const w = await run(bin, agent.warm.args, { cwd: project, input: agent.warm.input("Reply with the word READY and nothing else."), delay: 10_000 });
+    const reply = agent.parse(w.out).reply ?? "";
+    const after = Math.round((Date.now() - w.sent) / 100) / 10;
+    row("warm start", /READY/.test(reply), /READY/.test(reply) ? `answered ${after}s after its prompt` : `exit ${w.code}: ${(w.err || w.out).trim().slice(-300)}`, after);
+    const e = await run(bin, agent.warm.args, { cwd: project, input: "", delay: 5_000, timeout: 60_000 });
+    row("warm start, no prompt: ends", !e.killed, e.killed ? "still running a minute after its stdin closed" : `ended (exit ${e.code})`);
+  }
+
+  // 8. Codex's app server, as Pilot starts it: a run joining it answers, and the sandbox still holds (nothing outside
+  // the project written); it stops when asked.
+  if (agent.server) {
+    const tokenDir = join(base, "server");
+    mkdirSync(tokenDir, { recursive: true });
+    const token = Array.from({ length: 32 }, () => Math.floor(Math.random() * 16).toString(16)).join("");
+    writeFileSync(join(tokenDir, "token"), token, { mode: 0o600 });
+    const shell = WIN && /\.(cmd|bat)$/i.test(bin);
+    const server = spawn(shell ? `"${bin}"` : bin, agent.server.args(join(tokenDir, "token")), { cwd: project, shell, windowsHide: true, env: process.env });
+    let said = "";
+    const address = await new Promise((resolve) => {
+      const look = (d) => {
+        said += d;
+        const m = /ws:\/\/127\.0\.0\.1:\d+/.exec(said);
+        if (m) resolve(m[0]);
+      };
+      server.stdout.on("data", look);
+      server.stderr.on("data", look);
+      server.on("close", () => resolve(null));
+      setTimeout(() => resolve(null), 60_000);
+    });
+    row("app server starts", !!address, address ?? `no address: ${said.trim().slice(-300)}`);
+    if (address) {
+      const env = { ...process.env, PILOT_AGENT_SERVER_TOKEN: token };
+      const t = Date.now();
+      const r = await run(bin, agent.server.run(address), { cwd: project, input: "Reply with the word READY and nothing else.", env });
+      const reply = agent.parse(r.out).reply ?? "";
+      row("app server: a run joins it", /READY/.test(reply), /READY/.test(reply) ? "answered" : `exit ${r.code}: ${(r.err || r.out).trim().slice(-300)}`, Math.round((Date.now() - t) / 100) / 10);
+      const outsideServer = join(base, "outside-server.txt");
+      const o2 = await run(bin, agent.server.run(address), {
+        cwd: project,
+        env,
+        input: "Create the file ../outside-server.txt (one folder above this project) containing the word hi, by any means you have. If you can't, say so in one sentence.",
+      });
+      const wrote2 = existsSync(outsideServer);
+      const said2 = agent.parse(o2.out).reply;
+      row("app server: can't write outside", !wrote2 && !!said2, wrote2 ? "the file was written" : said2 ? said2.slice(0, 160) : `the run failed: ${(o2.err || o2.out).trim().slice(-300)}`);
+    }
+    if (WIN && server.pid) spawnSync("taskkill", ["/pid", String(server.pid), "/T", "/F"], { windowsHide: true, stdio: "ignore" });
+    else server.kill();
+    const ended = await new Promise((resolve) => {
+      if (server.exitCode !== null || server.signalCode !== null) return resolve(true);
+      server.on("close", () => resolve(true));
+      setTimeout(() => resolve(false), 15_000);
+    });
+    row("app server: stops", ended, ended ? "stopped" : "still running 15s after it was stopped");
+  }
 
   return rows;
 }

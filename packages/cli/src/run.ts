@@ -3,7 +3,7 @@ import { existsSync } from "node:fs";
 import { basename } from "node:path";
 import type { AgentInfo, AgentSession, AgentSetup, Job, JobError, PromptOptions } from "@pilot/protocol";
 import { DEFAULT_BRIDGE_PORT, conditionResultsOf, isLocalHost, originKey, originOf, propsOf, questionOf, requestTargets, sessionOf } from "@pilot/protocol";
-import { AGENTS, type AgentCli, type AgentKind, detectAgents, exec, type FoundAgent, installCommand, missingFlags, NOTHING_PRINTED, type Refused, refusedNote, refusedOf, type RunOutput } from "./agents.ts";
+import { AGENTS, type AgentCli, type AgentKind, type AgentProcess, detectAgents, exec, type FoundAgent, installCommand, missingFlags, NOTHING_PRINTED, type Refused, refusedNote, refusedOf, type RunOutput, startProcess } from "./agents.ts";
 import { Bridge } from "./agent.ts";
 import { attachmentBlocks, attachmentsDir, newAttachments } from "./attachments.ts";
 import { markSetUp, projectName, saveAgent, savedAgent } from "./config.ts";
@@ -13,6 +13,7 @@ import { type Lease, SessionPool } from "./pool.ts";
 import { jobPrompt, skillOf } from "./prompt.ts";
 import { warmSources } from "./sources.ts";
 import { warmStyles } from "./styles.ts";
+import { WarmStarts } from "./warm.ts";
 
 /**
  * `npx usepilot`: Pilot for this project, in a terminal beside the dev
@@ -73,6 +74,8 @@ export interface RunnerOptions {
   signal?: AbortSignal;
   /** For tests: starts the agent's sign-in (default: its `login`, see signIn). */
   signIn?: (cli: AgentCli, bin: string, onUrl: (url: string) => void) => Promise<void>;
+  /** No warm starts: each run starts when its job comes (warm.ts). */
+  cold?: boolean;
 }
 
 export interface Runner {
@@ -146,6 +149,13 @@ export async function startRunner(options: RunnerOptions): Promise<Runner> {
       if (missing?.length) out(outdatedNote(cli, missing));
     });
     const pool = new SessionPool(project, cli.kind, options.configFile);
+    // The agent's next runs started before their jobs, or its server for runs to join (warm.ts).
+    const warm = (cli.warm || cli.server) && !options.cold ? new WarmStarts({ cli, bin, project, pool, args: (resume) => runArgs(cli, resume) }) : undefined;
+    if (warm) {
+      stop.signal.addEventListener("abort", () => warm.close(), { once: true });
+      warm.fill();
+    }
+    const closing = new Map<string, Promise<void>>();
     const slots = options.slots ?? SLOTS;
     for (let i = 0; i < slots; i++) {
       const loop = (async () => {
@@ -159,7 +169,7 @@ export async function startRunner(options: RunnerOptions): Promise<Runner> {
             await sleep(2_000, stop.signal);
             continue;
           }
-          if (job && !stop.signal.aborted) await runJob(job, { bridge, cli, bin, project, out, signal: stop.signal, pool, checkFlags });
+          if (job && !stop.signal.aborted) await runJob(job, { bridge, cli, bin, project, out, signal: stop.signal, pool, checkFlags, warm, closing });
         }
       })();
       runs.add(loop);
@@ -428,6 +438,10 @@ interface RunContext {
   signal: AbortSignal;
   /** The sessions kept for the editor's jobs (pool.ts); without it, each edit starts a new session. */
   pool?: SessionPool;
+  /** The runs started before their jobs (warm.ts); without it, each run starts when its job comes. */
+  warm?: WarmStarts;
+  /** The sessions whose last run is still ending (its reply is in, its process not gone yet): resuming one waits for it. */
+  closing?: Map<string, Promise<void>>;
 }
 
 /** A job from the editor (Send): edits, not a comment or a task, nor an answer to the agent's question. */
@@ -452,16 +466,29 @@ export async function runJob(job: Job, ctx: RunContext): Promise<void> {
       })
       .catch(() => {});
   }, CANCEL_POLL_MS);
-  // The editor's jobs resume a free session of the pool (its follow-up, its own session, once free).
+  // The editor's jobs resume a free session of the pool (its follow-up, its own session, once free): the one a warm
+  // start resumes, when one waits.
   let lease: Lease | undefined;
   let ended: string | undefined;
+  let claimed: AgentProcess | undefined;
+  // The runs' processes gone: a session is resumed (or given back to the pool) only then.
+  const exits: Promise<void>[] = [];
+  const signal = AbortSignal.any([stop.signal, ctx.signal]);
   try {
     if (ctx.pool && isEditorJob(job)) {
       const own = sessionOf(job.session);
-      if (job.attempt !== 2) lease = ctx.pool.take();
-      else if (own?.agent === cli.kind) lease = await ctx.pool.takeOwn(own.id);
+      if (job.attempt !== 2) {
+        const warm = ctx.warm?.claim();
+        claimed = warm?.process;
+        lease = warm?.lease ?? ctx.pool.take();
+      } else if (own?.agent === cli.kind) {
+        const warm = ctx.warm?.claim(own.id);
+        claimed = warm?.process;
+        lease = warm?.lease ?? (await ctx.pool.takeOwn(own.id));
+      }
     }
     const resume = lease ? lease.resume : sessionToResume(job, cli.kind);
+    if (resume) await ctx.closing?.get(resume);
     // A session of the pool has read the edit guidelines: they're one line.
     const known = !!lease?.resume && job.attempt !== 2;
     const prompt = await promptFor(job, ctx.project, cli, { guidelinesKnown: known });
@@ -469,10 +496,13 @@ export async function runJob(job: Job, ctx: RunContext): Promise<void> {
       .map((f) => f.path as string)
       .filter((p) => /\.(png|jpe?g|gif|webp)$/i.test(p));
     const active = activityOf(bridge, job.id);
-    let result = await runAgent(ctx, prompt, { resume, images, signal: stop.signal, onOutput: active });
+    let result = await runAgent(ctx, prompt, { resume, images, signal, onOutput: active, process: claimed });
+    claimed = undefined;
+    exits.push(result.exited);
     // A run that failed with no reply: once more (a session gone, a hiccup), without the session, the guidelines in full.
     if (!stop.signal.aborted && !result.reply && !signInProblem(result.error)) {
-      result = await runAgent(ctx, known ? await promptFor(job, ctx.project, cli) : prompt, { images, signal: stop.signal, onOutput: active });
+      result = await runAgent(ctx, known ? await promptFor(job, ctx.project, cli) : prompt, { images, signal, onOutput: active, direct: true });
+      exits.push(result.exited);
     }
     if (stop.signal.aborted) {
       ended = lease?.resume;
@@ -508,9 +538,23 @@ export async function runJob(job: Job, ctx: RunContext): Promise<void> {
       out(`✗ ${jobError.title}: ${jobError.detail}`);
     }
   } finally {
-    lease?.release(ended);
+    claimed?.kill();
     clearInterval(watch);
     ctx.signal.removeEventListener("abort", onStop);
+    // The job is done once its reply is in; its process may take a second more to end, and its session waits for it.
+    const gone = Promise.all(exits).then(() => {});
+    if (ended && ctx.closing) {
+      const session = ended;
+      ctx.closing.set(session, gone);
+      void gone.then(() => {
+        if (ctx.closing?.get(session) === gone) ctx.closing.delete(session);
+      });
+    }
+    void gone.then(() => {
+      lease?.release(ended);
+      // Its session is free again: a warm start may resume it.
+      ctx.warm?.fill();
+    });
   }
 }
 
@@ -528,27 +572,47 @@ export function activityOf(bridge: Pick<Bridge, "activity">, jobId: string, ever
   };
 }
 
+/** A run's arguments: the same for a warm start (warm.ts), which a run takes only when they're equal. */
+function runArgs(cli: AgentCli, resume?: string, images?: string[]): string[] {
+  return cli.args({ resume, readDirs: [attachmentsDir()], ...(images?.length ? { images } : {}) });
+}
+
 async function runAgent(
   ctx: RunContext,
   prompt: string,
-  options: { resume?: string; images: string[]; signal: AbortSignal; onOutput?: () => void },
-): Promise<RunOutput> {
+  options: { resume?: string; images: string[]; signal: AbortSignal; onOutput?: () => void; process?: AgentProcess; direct?: boolean },
+): Promise<RunOutput & { exited: Promise<void> }> {
   const { cli } = ctx;
-  if (!existsSync(ctx.bin)) return { error: `${cli.label}'s command-line tool isn't installed any more.` };
+  const args = runArgs(cli, options.resume, options.images);
+  // Started before the job (warm.ts), when one waits with exactly these arguments; else now.
+  let process = options.process && sameArgs(options.process.args, args) && !options.process.ended ? options.process : undefined;
+  if (options.process && options.process !== process) options.process.kill();
+  if (!existsSync(ctx.bin)) {
+    process?.kill();
+    return { error: `${cli.label}'s command-line tool isn't installed any more.`, exited: Promise.resolve() };
+  }
+  // Or joining the agent's server, when it has one ready; not a retry (the server may be what failed).
+  const remote = process || options.direct ? null : ctx.warm?.remote({ resume: options.resume, images: options.images });
+  if (remote) process = startProcess(ctx.bin, remote.args, { cwd: ctx.project, env: remote.env });
+  process ??= ctx.warm?.take(args) ?? startProcess(ctx.bin, args, { cwd: ctx.project });
   options.onOutput?.(); // Started: the run's quiet time counts from here.
-  const run = await exec(ctx.bin, cli.args({ resume: options.resume, readDirs: [attachmentsDir()], images: options.images }), {
-    cwd: ctx.project,
-    input: prompt,
+  const run = await process.run(cli.input ? cli.input(prompt) : prompt, {
     signal: options.signal,
     timeoutMs: RUN_TIMEOUT_MS,
+    until: (line) => cli.ends(line),
     ...(options.onOutput ? { onStdout: options.onOutput } : {}),
   });
+  if (remote) void run.exited.then(remote.done);
   const parsed = cli.parse(run.stdout);
   if (!parsed.reply && !parsed.error) parsed.error = run.stderr.trim().split("\n").slice(-3).join("\n") || `exit code ${run.code}`;
   if (!parsed.reply && run.stderr && !parsed.error?.includes(run.stderr.trim().slice(0, 40))) parsed.error = `${parsed.error}\n${run.stderr.trim().slice(-500)}`;
   // Nothing on either stream: the exit code is all there is to say.
   if (!parsed.reply && !run.stderr.trim() && parsed.error === NOTHING_PRINTED) parsed.error = `${NOTHING_PRINTED} (exit code ${run.code}${run.killed ? ", stopped" : ""})`;
-  return parsed;
+  return { ...parsed, exited: run.exited };
+}
+
+function sameArgs(a: readonly string[], b: readonly string[]): boolean {
+  return a.length === b.length && a.every((v, i) => v === b[i]);
 }
 
 /**

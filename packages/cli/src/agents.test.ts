@@ -2,7 +2,7 @@ import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { AGENTS, agentFromEnv, childEnv, exec, findBin, missingFlags, refusedNote, refusedOf } from "./agents.ts";
+import { AGENTS, agentFromEnv, childEnv, exec, findBin, missingFlags, refusedNote, refusedOf, startProcess } from "./agents.ts";
 
 // What each tool printed in real runs (2026-11), trimmed.
 const CLAUDE_STREAM = [
@@ -102,6 +102,42 @@ describe("a run's arguments", () => {
     expect(AGENTS.codex.args({ platform: "darwin" })).not.toContain('windows.sandbox="unelevated"');
   });
 
+  it("gives Claude Code its prompt as a stream-json message (with a text prompt, a run started early quits after 3s)", () => {
+    expect(AGENTS.claude.args({}).join(" ")).toContain("--input-format stream-json");
+    const line = AGENTS.claude.input?.('A "quoted"\nprompt') ?? "";
+    expect(line.endsWith("\n")).toBe(true);
+    expect(line.trim().includes("\n")).toBe(false);
+    expect(JSON.parse(line)).toEqual({ type: "user", message: { role: "user", content: 'A "quoted"\nprompt' } });
+    expect(AGENTS.cursor.input).toBeUndefined();
+    expect(AGENTS.codex.input).toBeUndefined();
+  });
+
+  it("knows each agent's last event, and which ones wait for a prompt when started early", () => {
+    expect(AGENTS.claude.ends(CLAUDE_STREAM.split("\n").at(-1) as string)).toBe(true);
+    expect(AGENTS.claude.ends(CLAUDE_STREAM.split("\n")[1] as string)).toBe(false);
+    expect(AGENTS.cursor.ends('{"type":"result","subtype":"success","result":"OK"}')).toBe(true);
+    expect(AGENTS.codex.ends('{"type":"turn.completed","usage":{}}')).toBe(true);
+    expect(AGENTS.codex.ends('{"type":"turn.failed","error":{"message":"x"}}')).toBe(true);
+    expect(AGENTS.codex.ends('{"type":"item.completed","item":{"type":"agent_message","text":"turn.completed"}}')).toBe(false);
+    // Codex reads its prompt before it starts anything, Cursor does most of its starting after: an early start gains nothing.
+    expect([AGENTS.claude.warm, AGENTS.cursor.warm, AGENTS.codex.warm]).toEqual([true, false, false]);
+  });
+
+  it("starts Codex's app server with a run's sandbox, on 127.0.0.1 behind a token; runs join it with only their prompt and session", () => {
+    const server = AGENTS.codex.server;
+    const args = server?.args({ tokenFile: "/tmp/t", platform: "darwin" }).join(" ") ?? "";
+    expect(args).toContain('app-server -c sandbox_mode="workspace-write" --listen ws://127.0.0.1:0 --ws-auth capability-token --ws-token-file /tmp/t');
+    expect(args).not.toMatch(/--force|--yolo|bypass|dangerously|danger-full-access/i);
+    expect(server?.args({ tokenFile: "/tmp/t", platform: "win32" })).toContain('windows.sandbox="unelevated"');
+    expect(server?.address("codex app-server (WebSockets)\n  listening on: ws://127.0.0.1:51206\n  readyz: http://127.0.0.1:51206/readyz")).toBe("ws://127.0.0.1:51206");
+    expect(server?.address("starting")).toBeNull();
+    expect(server?.run("ws://127.0.0.1:1", "TOKEN", { resume: "s1" })).toEqual(["exec", "--remote", "ws://127.0.0.1:1", "--remote-auth-token-env", "TOKEN", "--json", "resume", "s1", "-"]);
+    // Images go with `-i`, which a run joining it can't take: it starts Codex instead.
+    expect(server?.run("ws://127.0.0.1:1", "TOKEN", { images: ["a.png"] })).toBeNull();
+    expect(AGENTS.claude.server).toBeUndefined();
+    expect(AGENTS.cursor.server).toBeUndefined();
+  });
+
   it("lets Claude Code read the attachments' folder", () => {
     expect(AGENTS.claude.args({ readDirs: ["/tmp/pilot-attachments"] }).join(" ")).toContain("--add-dir /tmp/pilot-attachments");
   });
@@ -164,6 +200,39 @@ describe("running an agent", () => {
     const { stdout, code } = await exec(process.execPath, [fake, "--flag", "a b"], { input: prompt });
     expect(code).toBe(0);
     expect(JSON.parse(stdout)).toEqual({ args: ["--flag", "a b"], prompt });
+  });
+
+  it("starts a process before its input, which waits for it, keeping what it printed meanwhile", async () => {
+    const script = "console.log('ready');let s='';process.stdin.on('data',d=>s+=d);process.stdin.on('end',()=>console.log('got '+s))";
+    const early = startProcess(process.execPath, ["-e", script]);
+    await new Promise((r) => setTimeout(r, 300));
+    expect(early.ended).toBe(false);
+    const { stdout, code } = await early.run("the prompt");
+    expect(code).toBe(0);
+    expect(stdout).toBe("ready\ngot the prompt\n");
+    expect(() => early.run("again")).toThrow();
+  });
+
+  it("ends a run at its last event, while its process ends on its own", async () => {
+    const script = "process.stdin.resume();process.stdin.on('end',()=>{console.log('{\"type\":\"result\"}');setTimeout(()=>{},5000)})";
+    const proc = startProcess(process.execPath, ["-e", script]);
+    const start = Date.now();
+    const run = await proc.run("", { until: (line) => line.includes('"result"') });
+    expect(Date.now() - start).toBeLessThan(3000);
+    expect(run.stdout).toContain('"result"');
+    expect(proc.ended).toBe(false);
+    proc.kill();
+    await run.exited;
+    expect(proc.ended).toBe(true);
+  });
+
+  it("reads its last event when it printed it before its input", async () => {
+    const proc = startProcess(process.execPath, ["-e", "console.log('{\"type\":\"result\"}');setTimeout(()=>{},5000)"]);
+    await new Promise((r) => setTimeout(r, 300));
+    const run = await proc.run("", { until: (line) => line.includes('"result"') });
+    expect(run.stdout).toBe('{"type":"result"}\n');
+    proc.kill();
+    await run.exited;
   });
 
   it("stops a run when asked", async () => {

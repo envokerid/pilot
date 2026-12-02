@@ -23,6 +23,8 @@ export interface Lease {
   resume?: string;
   /** Done: the session the run ended with (the one resumed, or the new one), or undefined when it failed. */
   release(session: string | undefined): void;
+  /** Not used (a warm start that ran no job): the session is free again, as it was. */
+  giveBack(): void;
 }
 
 export class SessionPool {
@@ -63,6 +65,11 @@ export class SessionPool {
     let released = false;
     return {
       ...(resume ? { resume } : {}),
+      giveBack: () => {
+        if (released) return;
+        released = true;
+        if (resume) this.free(resume);
+      },
       release: (session) => {
         if (released) return;
         released = true;

@@ -44,6 +44,9 @@ One line per item. Tick it when it ships; the details go in the doc for its area
   - [x] A run that has gone quiet (no output from the agent for 2 minutes) is stuck, said on its loader, the toolbar and the thread; and Pilot not running is no longer hidden by an earlier failed run ([handoff.md](handoff.md), *When something's stuck*)
   - [x] A comment that's unclear, or asks for what the element already is, gets a question at once instead of a search (one took 17 model rounds, 127s), and a refused command isn't retried another way; the benchmark list left the bench lab, whose agent read it for clues ([handoff.md](handoff.md), *The agent asks*; [benchmark.md](benchmark.md))
   - [x] Up to five jobs at once, not three: a burst of six comments left two waiting about 10s each, and jobs at once ran no slower ([benchmark.md](benchmark.md), B1)
+  - [x] Warm start: Claude Code's next run started before its job, the prompt given when it comes (streaming input: with a text prompt it quits after 3s); S1–S6 57s → 41s. Cursor does its starting after reading the prompt, so it runs cold (Codex too, until its app server, below); every agent's run is over at its last event, not its process's end (up to 1.1s). Not for a thread's next message, which resumes a session known only with the job ([handoff.md](handoff.md), *Agent runs*; [benchmark.md](benchmark.md), *Structure*)
+  - [ ] Warm starts on Windows: checked by the Agent runs workflow once pushed
+  - [x] Codex warm through its app server: Pilot starts `codex app-server` in the project with a run's sandbox, behind a token, ended with Pilot by a watchdog; runs join it with `exec --remote`. S1–S6 98s → 82s ([handoff.md](handoff.md), *Agent runs*)
   - [ ] Send the look-alikes' locations (the agent still greps for them before "only this or all?"), and which parent an inherited value comes from
 
 ## Foundation

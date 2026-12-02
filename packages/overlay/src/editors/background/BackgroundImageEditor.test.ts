@@ -110,7 +110,9 @@ describe("background-image", () => {
     act(() => (container.querySelector(".layer-chip-open") as HTMLButtonElement).click());
     const field = input("stop 3 position");
     act(() => field.focus());
-    for (let i = 0; i < 3; i++) act(() => field.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true })));
+    for (let i = 0; i < 3; i++) act(() => {
+        field.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }));
+      });
     expect(last()).toBe("linear-gradient(to right, red, green 50%, blue 49%, white)");
     act(() => field.blur());
     expect(last()).toBe("linear-gradient(to right, red, blue 49%, green 50%, white)");

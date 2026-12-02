@@ -839,6 +839,42 @@ export const ICONS = {
       </>
     ),
   },
+  // background-image's types (the owner's, 2026-12-02): an image, a picture in the frame; custom, the same in the
+  // light text color.
+  "bg-image": {
+    size: 12,
+    body: (
+      <>
+        <path
+          opacity="0.2"
+          d="M9.5 0H2.5C1.11929 0 0 1.11929 0 2.5V9.5C0 10.8807 1.11929 12 2.5 12H9.5C10.8807 12 12 10.8807 12 9.5V2.5C12 1.11929 10.8807 0 9.5 0Z"
+          fill="var(--plt-color-accent)"
+        />
+        <path
+          d="M11.2676 0.732422C11.72 1.18483 12 1.80964 12 2.5V9.5C12 10.8807 10.8807 12 9.5 12H2.5C1.80964 12 1.18483 11.72 0.732422 11.2676L11.2676 0.732422Z"
+          fill="var(--plt-color-accent)"
+        />
+        <path d="M3.5 5C4.32843 5 5 4.32843 5 3.5C5 2.67157 4.32843 2 3.5 2C2.67157 2 2 2.67157 2 3.5C2 4.32843 2.67157 5 3.5 5Z" fill="var(--plt-color-accent)" />
+      </>
+    ),
+  },
+  "bg-custom": {
+    size: 12,
+    body: (
+      <>
+        <path
+          opacity="0.2"
+          d="M9.5 0H2.5C1.11929 0 0 1.11929 0 2.5V9.5C0 10.8807 1.11929 12 2.5 12H9.5C10.8807 12 12 10.8807 12 9.5V2.5C12 1.11929 10.8807 0 9.5 0Z"
+          fill="var(--plt-color-contrast-high)"
+        />
+        <path
+          d="M11.2676 0.732422C11.72 1.18483 12 1.80964 12 2.5V9.5C12 10.8807 10.8807 12 9.5 12H2.5C1.80964 12 1.18483 11.72 0.732422 11.2676L11.2676 0.732422Z"
+          fill="var(--plt-color-contrast-high)"
+        />
+        <path d="M3.5 5C4.32843 5 5 4.32843 5 3.5C5 2.67157 4.32843 2 3.5 2C2.67157 2 2 2.67157 2 3.5C2 4.32843 2.67157 5 3.5 5Z" fill="var(--plt-color-contrast-high)" />
+      </>
+    ),
+  },
   // Mask directions: to right and to top right are the owner's; the others turn them.
   "mask-to-right": turned(0, SIDE_ARROW),
   "mask-to-bottom": turned(90, SIDE_ARROW),

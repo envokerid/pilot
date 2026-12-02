@@ -43,11 +43,13 @@ const TYPE_SAMPLES: Partial<Record<BgType, string>> = {
 
 /**
  * A layer previewed in a 12px frame (mask-image's): a gradient drawn as it is, an image as itself (covering
- * the frame). Custom and none have mask-image's icons (a custom layer may be anything).
+ * the frame; with no url yet, its type's icon). Custom has its own icon (the image's, in the light text color: a
+ * custom layer may be anything), none mask-image's.
  */
 function BgSwatch({ layer }: { layer: BgLayer | "none" }) {
   if (layer === "none") return <Icon name="mask-none" />;
-  if (layer.type === "custom") return <Icon name="mask-custom" />;
+  if (layer.type === "custom") return <Icon name="bg-custom" />;
+  if (layer.type === "image" && !layer.url) return <Icon name="bg-image" />;
   const image = layer.type === "image" ? (layer.url ? urlText(layer.url) : "") : layerText(layer);
   return (
     <span class="bg-swatch" aria-hidden="true">
@@ -166,9 +168,7 @@ function LayerRows({
                 </span>
               );
             }
-            // Image: no icon yet (the owner's to draw): an empty slot, so the names line up.
-            if (t === "image") return null;
-            return <Icon name={t === "custom" ? "mask-custom" : "mask-none"} />;
+            return <Icon name={t === "image" ? "bg-image" : t === "custom" ? "bg-custom" : "mask-none"} />;
           }}
           onChange={(t) => t !== type && onUpdate(asType(layer, t as BgType))}
         />

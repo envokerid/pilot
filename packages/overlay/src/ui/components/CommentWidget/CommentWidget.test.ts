@@ -508,6 +508,13 @@ describe("CommentWidget's Edit manually", () => {
     expect(onAdjust).toHaveBeenCalledTimes(1);
   });
 
+  it("after All of them, it passes the element's look-alikes on, to select them all", () => {
+    const allCopies = [target, { ...target, selector: "button:nth-of-type(2)" }];
+    const onAdjust = drawMessages([asked, { from: "agent", text: "Every button is bigger.", at: "2", restyled: true, allCopies }]);
+    act(() => adjust()?.click());
+    expect(onAdjust).toHaveBeenCalledWith(allCopies);
+  });
+
   it("not on a reply whose job changed nothing the dialog edits (an icon swapped, an answer)", () => {
     drawMessages([asked, { from: "agent", text: "Swapped the icon.", at: "2" }]);
     expect(adjust()).toBeUndefined();

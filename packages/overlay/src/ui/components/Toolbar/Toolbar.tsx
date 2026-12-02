@@ -32,8 +32,6 @@ interface ToolbarProps {
   onTool(tool: Exclude<Tool, null>): void;
   /** Comment threads that need the designer (the agent spoke last): a pill on the Comment button. */
   attention?: number;
-  /** Goes up each time the agent writes in a thread: the Comment button's icon wiggles once (the button stays still). */
-  nudge?: number;
   /** There's something to send: the button lights up. Sent to the agent Pilot runs for this page (`npx usepilot`); without it, `alerts.send` says so. */
   canSend: boolean;
   /** How many changes Send would send: a pill on the button. */
@@ -93,7 +91,6 @@ export function Toolbar({
   tool,
   onTool,
   attention = 0,
-  nudge = 0,
   canSend,
   sendCount = 0,
   onSend,
@@ -213,8 +210,7 @@ export function Toolbar({
           aria-keyshortcuts="Alt+C"
           onClick={() => onTool("comment")}
         >
-          {/* Keyed by the nudge: a new one starts the wiggle over. */}
-          <Icon key={nudge} name="comment" class={nudge ? "nudge" : undefined} />
+          <Icon name="comment" />
           {alerts.comment ? (
             <AlertPill />
           ) : (

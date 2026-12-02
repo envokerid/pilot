@@ -7,19 +7,19 @@ import type { SoundName } from "./synth.ts";
 /** What the sounds compare between two changes of the session: plain data. */
 export interface CueState {
   jobs: Map<string, { checked: boolean; error: boolean }>;
-  /** The agent's messages in the threads, by `thread id:time`, with the job each answers. */
-  replies: Map<string, string | undefined>;
+  /** The agent's messages in the threads, by `thread id:time`, with their thread and the job each answers. */
+  replies: Map<string, { thread: string; job?: string }>;
   /** Whether something is stuck with jobs waiting (Stuck), as the toolbar says it. */
   stuck: boolean;
 }
 
 export function cueState(session: { jobs: JobRecord[]; threads: CommentThread[]; stuck: Stuck | null }): CueState {
   const jobs = new Map(session.jobs.map((j) => [j.id, { checked: !!j.checked, error: !!j.error }]));
-  const replies = new Map<string, string | undefined>();
+  const replies: CueState["replies"] = new Map();
   for (const thread of session.threads) {
     for (const m of thread.messages) {
       // Pilot's own note when the designer stopped a job, and the early `/props` list, aren't the agent answering.
-      if (m.from === "agent" && !m.stopped && !m.early) replies.set(`${thread.id}:${m.at}`, m.replyTo);
+      if (m.from === "agent" && !m.stopped && !m.early) replies.set(`${thread.id}:${m.at}`, { thread: thread.id, ...(m.replyTo ? { job: m.replyTo } : {}) });
     }
   }
   return { jobs, replies, stuck: !!session.stuck?.jobs.length };
@@ -42,11 +42,8 @@ const RANK: Record<Cue, number> = { stuck: 3, reply: 2, done: 1, sent: 0 };
 export function cueFor(before: CueState, after: CueState, replied: Set<string>): Cue | null {
   const cues: Cue[] = [];
   if (after.stuck && !before.stuck) cues.push("stuck");
-  for (const [key, jobId] of after.replies) {
-    if (before.replies.has(key)) continue;
-    // A failed run's message: it's said as stuck.
-    if (jobId && after.jobs.get(jobId)?.error) continue;
-    if (jobId) replied.add(jobId);
+  for (const { job } of newReplies(before, after)) {
+    if (job) replied.add(job);
     cues.push("reply");
   }
   for (const [id, job] of after.jobs) {
@@ -62,22 +59,33 @@ export function cueFor(before: CueState, after: CueState, replied: Set<string>):
   return cues.reduce<Cue | null>((best, cue) => (best === null || RANK[cue] > RANK[best] ? cue : best), null);
 }
 
+/**
+ * The agent's messages in `after` that weren't in `before`: its answers, questions, versions to try (a failed
+ * run's message is said as stuck, not here).
+ */
+export function newReplies(before: CueState, after: CueState): Array<{ thread: string; job?: string }> {
+  return [...after.replies].filter(([key, r]) => !before.replies.has(key) && !(r.job && after.jobs.get(r.job)?.error)).map(([, r]) => r);
+}
+
 /** How close two sounds may come: a weaker one within this of the last is dropped (a Done, then held changes going). */
 const GAP_MS = 600;
 
 /**
  * Calls `on` with the cue of each change of the session (cueFor), from now on: what was there when it starts
- * (after a reload: the jobs and threads restored) is no cue. The sounds, and the Comment button's icon (the
- * toolbar nudges it on a reply, sounds on or not). Returns the stop.
+ * (after a reload: the jobs and threads restored) is no cue, with the threads the agent wrote in (`newReplies`).
+ * The sounds, and the comment icon on those threads' elements (it wiggles on a reply, sounds on or not). Returns
+ * the stop.
  */
-export function watchCues(session: PilotSession, on: (cue: Cue) => void): () => void {
+export function watchCues(session: PilotSession, on: (cue: Cue, replied: string[]) => void): () => void {
   let state = cueState(session);
   const replied = new Set<string>();
   return session.subscribe(() => {
     const next = cueState(session);
     const cue = cueFor(state, next, replied);
+    // The threads it wrote in (with a stuck in the same change too).
+    const threads = [...new Set(newReplies(state, next).map((r) => r.thread))];
     state = next;
-    if (cue) on(cue);
+    if (cue) on(cue, threads);
   });
 }
 

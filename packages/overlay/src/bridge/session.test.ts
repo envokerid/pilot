@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { BRIDGE_VERSION, type Job, type PageEvent } from "@pilot/protocol";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { uniqueSelector } from "../dom/target.ts";
+import { findTarget, uniqueSelector } from "../dom/target.ts";
 import { EditHistory } from "../edits/history.ts";
 import { inlinePreview } from "../test/inlinePreview.ts";
 import { DEFAULT_BRIDGE_URL, olderHub } from "./client.ts";
@@ -854,6 +854,11 @@ describe("PilotSession", () => {
     s.destroy();
     s = session();
     expect(s.busy.map((b) => b.element)).toEqual([badge, ...copies]);
+    // Done: the reply keeps them, for Edit manually to select them all (the designer chose every one).
+    hub().emit({ type: "job", job: job({ id: sent.id, status: "done", agent, question, answer: "All of them", notes: "Every badge has the outline." }) });
+    await vi.advanceTimersByTimeAsync(0);
+    const reply = s.threadFor(badge as HTMLElement)?.messages.find((m) => m.replyTo === sent.id);
+    expect(reply?.allCopies?.map((t) => findTarget(t))).toEqual([badge, ...copies]);
     s.destroy();
     wrap.remove();
   });
@@ -876,6 +881,12 @@ describe("PilotSession", () => {
     // The badge alone, and the card, whose padding hasn't landed: still the job's.
     expect(s.busy.map((b) => b.element)).toEqual([badge, el]);
     sheet.textContent = ".card { padding-top: 20px; }";
+    // Done: Edit manually keeps the badge alone.
+    hub().emit({ type: "job", job: job({ id: sent.id, status: "done", agent, question, answer: "Only this", notes: "This badge has the outline." }) });
+    await vi.advanceTimersByTimeAsync(0);
+    const reply = s.threadFor(badge)?.messages.find((m) => m.replyTo === sent.id);
+    expect(reply).toBeDefined();
+    expect(reply?.allCopies).toBeUndefined();
     s.destroy();
     wrap.remove();
   });

@@ -73,19 +73,19 @@ describe("watchCues", () => {
     return { session: session as unknown as PilotSession, change };
   };
 
-  it("says each change's cue from now on, not what was there when it started, until stopped", () => {
+  it("says each change's cue from now on, with the threads the agent wrote in, not what was there when it started, until stopped", () => {
     const asked = [thread("t", [{ from: "designer", text: "x", at: "1", jobId: "a" }])];
     const earlier = [thread("u", [{ from: "agent", text: "Restored.", at: "0", replyTo: "z" }])];
     const { session, change } = fakeSession([job("a")], [...earlier, ...asked]);
     const cues: string[] = [];
-    const stop = watchCues(session, (cue) => cues.push(cue));
+    const stop = watchCues(session, (cue, threads) => cues.push(threads.length ? `${cue} in ${threads.join(", ")}` : cue));
     change({ jobs: [job("a")] });
     expect(cues).toEqual([]);
     const answered = thread("t", [...(asked[0] as CommentThread).messages, { from: "agent", text: "Which one?", at: "2", replyTo: "a" }]);
     change({ jobs: [job("a", { status: "done" })], threads: [...earlier, answered] });
-    expect(cues).toEqual(["reply"]);
+    expect(cues).toEqual(["reply in t"]);
     stop();
     change({ jobs: [job("a", { status: "done" }), job("b")] });
-    expect(cues).toEqual(["reply"]);
+    expect(cues).toEqual(["reply in t"]);
   });
 });

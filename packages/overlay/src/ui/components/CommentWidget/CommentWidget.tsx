@@ -75,9 +75,10 @@ interface CommentWidgetProps {
    * Adjust what the agent did by hand: the latest reply, once a job's done,
    * has a button that switches to Select, with the thread's elements
    * selected, so the property dialog opens on them (its width chip and state
-   * pills reach what a comment can't).
+   * pills reach what a comment can't). With `allCopies`, the reply's job was
+   * answered All of them: they're selected, every look-alike with the element.
    */
-  onAdjust?(): void;
+  onAdjust?(allCopies?: ElementTarget[]): void;
   /**
    * What the agent added, under its latest reply (ThreadMessage.added):
    * Show in DOM selects it, shown on the page or not, and opens the DOM tree
@@ -808,7 +809,7 @@ export function CommentWidget({
                               </button>
                             )}
                             {adjust && (
-                              <button type="button" class="choice" data-secondary onMouseDown={(e) => e.preventDefault()} onClick={onAdjust}>
+                              <button type="button" class="choice" data-secondary onMouseDown={(e) => e.preventDefault()} onClick={() => onAdjust?.(m.allCopies)}>
                                 Edit manually
                               </button>
                             )}

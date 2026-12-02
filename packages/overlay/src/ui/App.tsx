@@ -277,9 +277,29 @@ export function App({ host, dev, nameAttributes, history, session, onReattach, o
   const [bursts, setBursts] = useState<{ key: number; from: DOMRect }[]>([]);
   const burstKey = useRef(0);
   useEffect(() => session?.subscribe(() => setSessionTick((n) => n + 1)), [session]);
-  // The agent wrote in a thread (the reply sound's moment, sounds on or not): the Comment button's icon wiggles.
-  const [commentNudge, setCommentNudge] = useState(0);
-  useEffect(() => (session ? watchCues(session, (cue) => cue === "reply" && setCommentNudge((n) => n + 1)) : undefined), [session]);
+  // The agent wrote in a thread (the reply sound's moment, sounds on or not): the comment icon on its element
+  // wiggles (SelectionActions `nudge`), by thread id: when it started. Once: gone a second later, so the icon
+  // drawn again (the element selected, the page scrolled) doesn't wiggle again; drawn again partway (selected by a
+  // click on it), it joins the wiggle where it is. The toolbar's pill already counts the threads.
+  const [nudges, setNudges] = useState<Record<string, number>>({});
+  useEffect(() => {
+    if (!session) return;
+    const timers = new Set<ReturnType<typeof setTimeout>>();
+    const stop = watchCues(session, (_, threads) => {
+      if (!threads.length) return;
+      const at = performance.now();
+      setNudges((all) => ({ ...all, ...Object.fromEntries(threads.map((id) => [id, at])) }));
+      const timer = setTimeout(() => {
+        timers.delete(timer);
+        setNudges((all) => Object.fromEntries(Object.entries(all).filter(([, k]) => k !== at)));
+      }, NUDGE_MS);
+      timers.add(timer);
+    });
+    return () => {
+      stop();
+      for (const timer of timers) clearTimeout(timer);
+    };
+  }, [session]);
   useEffect(() => history.subscribe(() => setSessionTick((n) => n + 1)), [history]);
   // Pilot runs for this site (`npx usepilot`): Send and comments go to the agent. Without it, both
   // say so (the toolbar's red pills, PilotSession.stuck): there's no other way to hand changes over.
@@ -702,7 +722,6 @@ export function App({ host, dev, nameAttributes, history, session, onReattach, o
       ? actionsBox(
           selectedRect,
           Number(!!similar) + Number(!others.length) + Number(!!selectedThread) + Number(!!selectedJob),
-          true,
         )
       : null;
   /**
@@ -720,9 +739,14 @@ export function App({ host, dev, nameAttributes, history, session, onReattach, o
     // left edge, see actionsBox), they're where the label starts, so it goes below (no room).
     const icons = marksOn(element);
     const own = cornerWidth(icons);
-    if (own) room = actionsBox(rect, icons).flipped ? 0 : rect.width - own;
-    const box = element === selected?.element ? null : selectionActions;
     const top = rect.top < 24 ? rect.top + 4 : rect.top - 24;
+    if (own) {
+      const mine = actionsBox(rect, icons);
+      room = mine.flipped ? 0 : rect.width - own;
+      // Lined up with them (they sit by the selection's line, 1px higher than the label's).
+      if (!mine.flipped && mine.top < top + 20 && mine.bottom > top) shift = mine.top - top;
+    }
+    const box = element === selected?.element ? null : selectionActions;
     if (box && box.top < top + 20 && box.bottom > top && box.right > start) {
       room = Math.min(room, box.left - 4 - start);
       // On one row with them: lined up, not a pixel or two off.
@@ -742,6 +766,7 @@ export function App({ host, dev, nameAttributes, history, session, onReattach, o
             element={element}
             busy={job && busyOf(job)}
             onOpenThread={thread && (() => openThread(element))}
+            nudge={thread && nudges[thread.id]}
           />
         ),
       )}
@@ -757,7 +782,7 @@ export function App({ host, dev, nameAttributes, history, session, onReattach, o
       {selected && selectedRect && (
         <>
           {/* Grid containers also show their grid lines, under the selection
-              highlight and the gap stripes; their numbers go on top (below).
+              highlight and the gap stripes; their numbers go on top (after the hover, below).
               A grid item shows its parent's grid (orParent). */}
           {!hideSelection && <GridOverlay element={selected.element} part="lines" orParent />}
           {/* While some properties are edited (padding…) their areas replace the
@@ -778,7 +803,6 @@ export function App({ host, dev, nameAttributes, history, session, onReattach, o
           {/* On every selected element: an edit changes them all (only the first's showed before). */}
           {inspected &&
             [selected.element, ...others].map((element) => <BoxAreas key={elementKey(element)} element={element} areas={inspected} />)}
-          {!hideSelection && <GridOverlay element={selected.element} part="numbers" orParent />}
           {/* The other selected elements: the selection's outline, and dots. */}
           {!bare &&
             others.map((element) => <SelectedOutline key={elementKey(element)} element={element} working={workingOn(element)} />)}
@@ -787,14 +811,15 @@ export function App({ host, dev, nameAttributes, history, session, onReattach, o
           {!hideSelection && (
             <SelectionActions
               rect={selectedRect}
-              selected
               domOpen={domOpen}
+              commentOpen={commenting}
               similar={similar}
               // Several selected: no Show in DOM (it would point at the first one only); the tree marks them all.
               onShowInDom={others.length ? undefined : () => setDomOpen((open) => !open)}
               busy={selectedBusy}
-              // A thread waiting for the designer: its icon switches to Comment, which opens it.
-              onOpenThread={selectedThread ? () => setTool("comment") : undefined}
+              // A thread on the element: its icon switches to Comment, which opens it, and back to Select, which closes it.
+              onOpenThread={selectedThread ? () => setTool(commenting ? "select" : "comment") : undefined}
+              nudge={selectedThread ? nudges[selectedThread.id] : undefined}
             />
           )}
           {commenting ? (
@@ -834,8 +859,13 @@ export function App({ host, dev, nameAttributes, history, session, onReattach, o
                     }
                   : undefined
               }
-              // Adjust by hand: Select keeps the selection (the thread's elements), so the dialog opens on them.
-              onAdjust={() => setTool("select")}
+              // Adjust by hand: Select keeps the selection (the thread's elements), so the dialog opens on them. After All
+              // of them, every look-alike joins it: the designer chose them all, so a tweak goes to each.
+              onAdjust={(allCopies) => {
+                const found = (allCopies ?? []).map((t) => findTarget(t)).filter(isEditable);
+                if (found.length > 1) setOthers(found.filter((e) => e !== selected.element));
+                setTool("select");
+              }}
               // What the agent added (shown or not): all of it selected, and the DOM tree open on it. Comment stays on (the
               // owner's call: a thread got here, so the comment box opens on them; Select is the designer's to pick).
               onShowAdded={(added) => {
@@ -914,6 +944,8 @@ export function App({ host, dev, nameAttributes, history, session, onReattach, o
           <GridOverlay element={hovered} part="lines" />
         </>
       )}
+      {/* The selection's grid numbers, after the hover: on top of a hovered parent's padding, margin and lines. */}
+      {selected && selectedRect && !hideSelection && <GridOverlay element={selected.element} part="numbers" orParent />}
       {/* The selection's corner dots, after the hover: on top of a hovered parent's lines. Measuring (Alt), none, with either tool. */}
       {selected && selectedRect && !measuring && (commenting || !hideSelection) && (
         <Highlight element={selected.element} rect={selectedRect} variant="dots" label={false} />
@@ -942,7 +974,6 @@ export function App({ host, dev, nameAttributes, history, session, onReattach, o
         tool={tool}
         onTool={onTool}
         attention={session?.attention.length ?? 0}
-        nudge={commentNudge}
         canSend={sendCount > 0}
         sendCount={sendCount}
         onSend={sendChanges}
@@ -1009,13 +1040,13 @@ export function toolShortcut(code: string): Exclude<Tool, null> | null {
  * top-right corner a job's loader (hover for an X that cancels it) and the
  * comment icon of an unresolved thread (which opens it).
  */
-function CornerMarks({ element, busy, onOpenThread }: { element: Element; busy?: Busy; onOpenThread?(): void }) {
+function CornerMarks({ element, busy, onOpenThread, nudge }: { element: Element; busy?: Busy; onOpenThread?(): void; nudge?: number }) {
   const rect = useElementRect(element);
   if (!rect) return null;
   return (
     <>
       <Highlight element={element} rect={rect} variant="busy" label={false} working={!!busy && !busy.stuck} />
-      <SelectionActions rect={rect} busy={busy} onOpenThread={onOpenThread} />
+      <SelectionActions rect={rect} busy={busy} onOpenThread={onOpenThread} nudge={nudge} />
     </>
   );
 }
@@ -1038,6 +1069,8 @@ const HOVER_AREAS: BoxArea[] = [
 
 /** How long the jobs button's flash lasts, in ms (Highlight.css, `flash`). */
 const FLASH_MS = 900;
+/** How long a comment icon's wiggle lasts (0.8s, SelectionActions.css), and a little more: then it's gone. */
+const NUDGE_MS = 1000;
 
 /** Another selected element (several selected): the selection's outline, no label, no actions. */
 function SelectedOutline({ element, working }: { element: Element; working: boolean }) {

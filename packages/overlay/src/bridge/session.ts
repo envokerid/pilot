@@ -148,6 +148,15 @@ export type ThreadMessage = Omit<CommentMessage, "attachments"> & {
    */
   restyled?: boolean;
   /**
+   * The reply to a job answered **All of them** (the shared-code question):
+   * its element and their look-alikes on the page, the ones the agent changed
+   * with the component (answerElements). Edit manually selects them all, so
+   * a tweak goes to every one, as the designer chose, and Send's job then has
+   * every instance (the prompt's *Every copy in the job*: the component
+   * itself, no question). Found again by their targets after a reload.
+   */
+  allCopies?: ElementTarget[];
+  /**
    * The agent's reply, once its job added elements to the page (see
    * watchAdded), the outermost of them: Show in DOM shows under it, and
    * selects them, shown or not (empty, or only in a state). Found again by
@@ -752,6 +761,9 @@ export class PilotSession {
     // A `/props` list: remembered for this component, for the next `/props`.
     if (request?.kind === "props" && job.props?.length) rememberProps(request.component, request.target.source?.file, job.props);
     const reply: ThreadMessage = { from: "agent", text: job.notes?.trim() || "Done.", at: new Date().toISOString(), replyTo: job.id, ...(job.allow ? { allow: job.allow } : {}) };
+    // Answered All of them: its elements and their look-alikes, for Edit manually (the designer chose them all).
+    const copies = job.answer?.trim().toLowerCase() === SHARED_CHOICES.all.label.toLowerCase() ? this.answerElements(job, job.answer) : [];
+    if (copies.length > 1) reply.allCopies = copies.map((e) => describeElement(e));
     if (job.props?.length) reply.propList = job.props;
     // The list shown early (see postComment): the agent's reply takes its place.
     const early = thread.messages.find((m) => m.replyTo === job.id && m.early);

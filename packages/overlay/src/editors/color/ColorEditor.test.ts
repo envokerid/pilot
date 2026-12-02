@@ -161,13 +161,13 @@ describe("bg-color editor", () => {
     expect(changes.at(-1)).toEqual(["background-color", ""]);
   });
 
-  it("is found by background-color and bg-color; bg is both bg- rows; color still finds just color", () => {
+  it("is found by background-color and bg-color; bg is every bg- row; color still finds just color", () => {
     for (const q of ["background-color", "bg-color"]) {
       expect(matchEditors(q).map((e) => e.id), q).toEqual(["background-color"]);
     }
-    expect(matchEditors("bg").map((e) => e.id)).toEqual(["background-color", "background-blend-mode"]);
-    // Both start with it: tied, like min → min-width and min-height.
-    expect(matchEditors("background").map((e) => e.id)).toEqual(["background-color", "background-blend-mode"]);
+    expect(matchEditors("bg").map((e) => e.id)).toEqual(["background-color", "background-image", "background-blend-mode"]);
+    // All start with it: tied, like min → min-width and min-height.
+    expect(matchEditors("background").map((e) => e.id)).toEqual(["background-color", "background-image", "background-blend-mode"]);
     expect(matchEditors("color").map((e) => e.id)).toEqual(["color"]);
   });
 });

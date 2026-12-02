@@ -380,6 +380,7 @@ export const CSS_PROPERTIES: Record<string, CssPropertyInfo> = {
   "z-index": { initial: "auto", keywords: ["auto"], negative: true, kind: "integer" },
   visibility: { initial: "visible", keywords: [...VISIBILITY_VALUES], negative: false },
   "mask-image": { initial: "none", keywords: ["none"], negative: false },
+  "background-image": { initial: "none", keywords: ["none"], negative: false },
   "box-shadow": { initial: "none", keywords: ["none"], negative: false },
   filter: { initial: "none", keywords: ["none"], negative: false },
   rotate: { initial: "none", keywords: ["none"], negative: true },

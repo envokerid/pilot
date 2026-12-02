@@ -7,15 +7,20 @@
     gap: 1px;
   }
 
+  /* Without the opacity field (a gradient's stop, ColorEditor's `opacity: false`): the color fills it. */
+  :scope[data-single] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
   /* The two fields read as one: square where they meet. */
-  :scope > :first-child,
-  :scope > :first-child .field-box {
+  :scope:not([data-single]) > :first-child,
+  :scope:not([data-single]) > :first-child .field-box {
     border-start-end-radius: 0;
     border-end-end-radius: 0;
   }
 
-  :scope > :last-child,
-  :scope > :last-child .field-box {
+  :scope:not([data-single]) > :last-child,
+  :scope:not([data-single]) > :last-child .field-box {
     border-start-start-radius: 0;
     border-end-start-radius: 0;
   }

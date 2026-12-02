@@ -1,0 +1,182 @@
+import { splitTopLevel } from "../../dom/declared.ts";
+import { POSITIONS, type Position } from "../mask/mask.ts";
+
+/**
+ * background-image as layers the panel edits, and back
+ * (BackgroundImageEditor): an image (`url(…)`), a linear or radial gradient
+ * with its color stops, as plain CSS. What isn't one of them (a conic or
+ * repeating gradient, an image-set(), Tailwind's gradients, which are
+ * `var(--tw-gradient-stops)`) is a custom layer: its CSS as text.
+ */
+
+/** A linear gradient's direction: a side or corner, or an angle (mask-image's, without its two-edge fades). */
+export const BG_DIRECTIONS = [
+  "to top",
+  "to top right",
+  "to right",
+  "to bottom right",
+  "to bottom",
+  "to bottom left",
+  "to left",
+  "to top left",
+  "angle",
+] as const;
+export type BgDirection = (typeof BG_DIRECTIONS)[number];
+
+/** The panel's first select: what kind of layer. `none` declares no image at all (background-image: none). */
+export const BG_TYPES = ["image", "linear", "radial", "custom", "none"] as const;
+export type BgType = (typeof BG_TYPES)[number];
+
+/** A color stop: its color, and where it sits (`""`: where the browser spreads it). */
+export interface Stop {
+  color: string;
+  position: string;
+}
+
+export type BgLayer =
+  | { type: "image"; url: string }
+  | { type: "linear"; direction: BgDirection; angle: string; stops: Stop[] }
+  | { type: "radial"; at: Position; stops: Stop[] }
+  | { type: "custom"; text: string };
+
+/** A new gradient's stops: black to white, spread by the browser. */
+export const NEW_STOPS: Stop[] = [
+  { color: "#000000", position: "" },
+  { color: "#ffffff", position: "" },
+];
+
+/** What + adds: a linear gradient, top to bottom. */
+export const NEW_LAYER: BgLayer = { type: "linear", direction: "to bottom", angle: "", stops: NEW_STOPS };
+
+/** A value as layers: null when nothing is set, `none` when it says so. */
+export function parseBackground(value: string): BgLayer[] | "none" | null {
+  const v = value.trim();
+  if (!v) return null;
+  if (v.toLowerCase() === "none") return "none";
+  return splitTopLevel(v, ",").map((l) => {
+    const layer = l.trim();
+    return parseLayer(layer) ?? { type: "custom", text: layer };
+  });
+}
+
+/** One layer, when it's one Pilot writes; null otherwise. */
+export function parseLayer(layer: string): BgLayer | null {
+  const url = /^url\(\s*(?:"((?:[^"\\]|\\.)*)"|'((?:[^'\\]|\\.)*)'|([^"'()\s]*))\s*\)$/is.exec(layer);
+  if (url) return { type: "image", url: unescape(url[1] ?? url[2] ?? url[3] ?? "") };
+  const m = /^(linear|radial)-gradient\((.*)\)$/is.exec(layer);
+  if (!m) return null;
+  const args = splitTopLevel(m[2] as string, ",").map((a) => a.trim().replace(/\s+/g, " "));
+  const first = args[0]?.toLowerCase() ?? "";
+  const linear = m[1]?.toLowerCase() === "linear";
+  // The gradient's line (a direction, or `at …`), when its first part is one: else every part is a stop.
+  let lead: { direction: BgDirection; angle: string } | { at: Position } | null = null;
+  if (linear) {
+    const side = normalizeSide(first);
+    if (side) lead = { direction: side, angle: "" };
+    else if (isAngle(first)) lead = { direction: "angle", angle: args[0] as string };
+  } else if (/^at /.test(first)) {
+    const at = normalizePosition(first.slice(3));
+    if (!at) return null;
+    lead = { at };
+    // A shape or a size (`circle`, `closest-side at top`): not one Pilot writes.
+  } else if (/\b(circle|ellipse|closest|farthest)|\sat\s/.test(first)) return null;
+  const stops = (lead ? args.slice(1) : args).map(parseStop);
+  // Two stops at least, each a color with one position at most (no hints, no double positions).
+  if (stops.length < 2 || stops.some((s) => !s)) return null;
+  const parsed = stops as Stop[];
+  if (linear) {
+    const line = lead && "direction" in lead ? lead : { direction: "to bottom" as const, angle: "" };
+    return { type: "linear", ...line, stops: parsed };
+  }
+  return { type: "radial", at: lead && "at" in lead ? lead.at : "center", stops: parsed };
+}
+
+/** A stop as `color [position]`; null for anything else (a hint, two positions). */
+function parseStop(text: string): Stop | null {
+  const parts = splitTopLevel(text.trim(), " ").filter(Boolean);
+  if (parts.length < 1 || parts.length > 2) return null;
+  const [color, position = ""] = parts as [string, string?];
+  if (isLength(color) || (position && !isLength(position) && !/^var\(/i.test(position))) return null;
+  return { color, position };
+}
+
+/** A length or percentage, or a var() / calc() that may be one. */
+function isLength(text: string): boolean {
+  return /^-?\d*\.?\d+([a-z%]+)?$/i.test(text) || /^(calc|min|max|clamp)\(/i.test(text);
+}
+
+function isAngle(text: string): boolean {
+  return /^-?\d*\.?\d+(deg|turn|rad|grad)$/i.test(text) || /^(var|calc)\(/i.test(text);
+}
+
+/** `to right top` as the list names it (`to top right`); null for anything else. */
+function normalizeSide(text: string): BgDirection | null {
+  const words = text.split(" ");
+  if (words[0] !== "to" || words.length < 2 || words.length > 3) return null;
+  const sides = words.slice(1);
+  const vertical = sides.find((s) => s === "top" || s === "bottom");
+  const horizontal = sides.find((s) => s === "left" || s === "right");
+  if ((vertical ? 1 : 0) + (horizontal ? 1 : 0) !== sides.length) return null;
+  const name = ["to", vertical, horizontal].filter(Boolean).join(" ");
+  return (BG_DIRECTIONS as readonly string[]).includes(name) ? (name as BgDirection) : null;
+}
+
+/** `left top`, `center center`, `50% 50%`… as the list names it; null for one it doesn't have. */
+function normalizePosition(text: string): Position | null {
+  const words = text.split(" ").filter((w) => w !== "center");
+  if (!words.length || text === "50% 50%") return "center";
+  const vertical = words.find((w) => w === "top" || w === "bottom");
+  const horizontal = words.find((w) => w === "left" || w === "right");
+  if ((vertical ? 1 : 0) + (horizontal ? 1 : 0) !== words.length) return null;
+  const name = [vertical, horizontal].filter(Boolean).join(" ");
+  return (POSITIONS as readonly string[]).includes(name) ? (name as Position) : null;
+}
+
+function unescape(text: string): string {
+  return text.replace(/\\(.)/g, "$1");
+}
+
+/** A url as CSS, quoted (an empty one too: the layer stays, drawing nothing, while its url is typed). */
+export function urlText(url: string): string {
+  return `url("${url.replace(/["\\]/g, "\\$&")}")`;
+}
+
+const stopText = (s: Stop) => (s.position ? `${s.color} ${s.position}` : s.color);
+
+/** A layer's CSS ("" for a custom one with no text: it's left out). */
+export function layerText(layer: BgLayer): string {
+  if (layer.type === "custom") return layer.text.trim();
+  if (layer.type === "image") return urlText(layer.url);
+  const stops = layer.stops.map(stopText).join(", ");
+  if (layer.type === "radial") return `radial-gradient(${layer.at === "center" ? "" : `at ${layer.at}, `}${stops})`;
+  const line = layer.direction === "angle" ? layer.angle.trim() || "180deg" : layer.direction;
+  return `linear-gradient(${line}, ${stops})`;
+}
+
+/** The layers as background-image's value ("" for none left). */
+export function formatBackground(layers: BgLayer[] | "none"): string {
+  if (layers === "none") return "none";
+  return layers.map(layerText).filter(Boolean).join(", ");
+}
+
+/** The layer as another type: a gradient keeps its stops, custom starts from its CSS, an image from no url. */
+export function asType(layer: BgLayer | "none", type: BgType): BgLayer | "none" {
+  if (type === "none") return "none";
+  const stops = layer !== "none" && (layer.type === "linear" || layer.type === "radial") ? layer.stops : NEW_STOPS;
+  if (type === "linear") return { type: "linear", direction: "to bottom", angle: "", stops };
+  if (type === "radial") return { type: "radial", at: "center", stops };
+  if (type === "image") return { type: "image", url: layer !== "none" && layer.type === "image" ? layer.url : "" };
+  return { type: "custom", text: layer === "none" ? "" : layerText(layer) };
+}
+
+/** The file an image's url names, for its chip (`/images/hero.jpg` → `hero.jpg`). */
+export function fileName(url: string): string {
+  const path = url.split(/[?#]/)[0] ?? "";
+  return path.split("/").filter(Boolean).pop() ?? url;
+}
+
+/** What + under the stops adds: a copy of the last stop, at the end. */
+export function withStop(stops: Stop[]): Stop[] {
+  const last = stops[stops.length - 1] ?? { color: "#000000", position: "" };
+  return [...stops, { color: last.color, position: "" }];
+}

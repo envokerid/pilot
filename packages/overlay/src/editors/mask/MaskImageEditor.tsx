@@ -24,6 +24,7 @@ import {
   parseMask,
   POSITIONS,
   type Position,
+  stepAngle,
   stopText,
 } from "./mask.ts";
 
@@ -31,7 +32,8 @@ const PROPERTY = "mask-image";
 /** The from/to fields parse, step and drag as a length or percentage that can be negative: text-indent's kind. */
 const STOP = "text-indent";
 
-const DIRECTION_ICONS: Record<Direction, IconName> = {
+/** Each direction's icon (the owner's), also background-image's gradients'. */
+export const DIRECTION_ICONS: Record<Direction, IconName> = {
   "to top": "mask-to-top",
   "to top right": "mask-to-top-right",
   "to right": "mask-to-right",
@@ -45,7 +47,8 @@ const DIRECTION_ICONS: Record<Direction, IconName> = {
   angle: "object-custom",
 };
 
-const POSITION_ICONS: Record<Position, IconName> = {
+/** Each position's icon (object-position's), also background-image's radial gradients'. */
+export const POSITION_ICONS: Record<Position, IconName> = {
   center: "object-center",
   "top left": "object-top-left",
   top: "object-top",
@@ -241,11 +244,8 @@ function MaskRows({
                   if (next && next !== mask.angle) onUpdate({ ...mask, angle: next });
                 }}
                 onStep={(delta, text, gesture) => {
-                  const m = /^(-?\d*\.?\d+)(deg|turn|rad|grad)?$/.exec((text || "180deg").trim());
-                  if (!m) return;
-                  const unit = m[2] ?? "deg";
-                  const step = unit === "deg" ? delta : unit === "grad" ? delta : delta / 100;
-                  onUpdate({ ...mask, angle: `${Math.round((Number(m[1]) + step) * 100) / 100}${unit}` }, gesture);
+                  const next = stepAngle(text || "180deg", delta);
+                  if (next) onUpdate({ ...mask, angle: next }, gesture);
                 }}
               />
             </PropertyRow>

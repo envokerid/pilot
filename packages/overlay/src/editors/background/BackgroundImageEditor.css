@@ -1,0 +1,65 @@
+/* A background layer's preview (chips, the type select): mask-image's
+   12px frame (MaskImageEditor.css: contrast-high at 20%, a 1px line, 2.5px
+   corners), and in it the layer itself, a gradient as it's drawn, an image
+   covering it. Also in the panel, so a scope of its own. */
+@scope (.bg-swatch) {
+  :scope {
+    position: relative;
+    display: block;
+    flex: none;
+    width: 12px;
+    height: 12px;
+    border-radius: 2.5px;
+    box-shadow: inset 0 0 0 1px hsl(from var(--plt-color-contrast-high) h s l / 0.2);
+  }
+
+  .bg-fill {
+    position: absolute;
+    inset: 0;
+    border-radius: 2.5px;
+    background-position: center;
+    background-size: cover;
+    background-repeat: no-repeat;
+  }
+}
+
+/* A color stop's position, in its row's label place (BackgroundImageEditor's
+   StopRow): as wide as half a value area (61px), so it lines up with the
+   left field of two-field rows' widths. */
+@scope (.stop-position) {
+  :scope {
+    display: block;
+    width: 61px;
+  }
+}
+
+/* The stops' + and a stop's ×: a 24px square in the row's action slot, its
+   icon in contrast-high (LayerList's ×), dimmed when it can't be used (two
+   stops left). First look, pending review. */
+@scope (.stop-button) {
+  :scope {
+    all: unset;
+    box-sizing: border-box;
+    width: 24px;
+    height: 24px;
+    display: grid;
+    place-items: center;
+    border-radius: 6px;
+    color: var(--plt-color-contrast-high);
+    cursor: pointer;
+
+    &:hover:not(:disabled) .icon {
+      opacity: 0.7;
+    }
+
+    &:disabled {
+      color: var(--plt-color-contrast-lower);
+      cursor: default;
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--plt-color-accent);
+      outline-offset: -2px;
+    }
+  }
+}

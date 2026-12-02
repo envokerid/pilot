@@ -47,6 +47,7 @@ import { flexDirectionEditor, flexWrapEditor } from "./flex/FlexEditors.tsx";
 import { flexBasisEditor, flexGrowEditor, flexShrinkEditor } from "./flex-item/FlexItemEditors.tsx";
 import { gapEditor } from "./gap/GapEditor.tsx";
 import { backgroundColorEditor, textColorEditor } from "./color/ColorEditor.tsx";
+import { backgroundImageEditor } from "./background/BackgroundImageEditor.tsx";
 import {
   colEndEditor,
   colSpanEditor,
@@ -145,6 +146,7 @@ export const editors: PropertyEditor[] = [
   insetEditor,
   zIndexEditor,
   backgroundColorEditor,
+  backgroundImageEditor,
   borderEditor,
   borderRadiusEditor,
   opacityEditor,

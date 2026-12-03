@@ -4,12 +4,14 @@
 // The project owner's: approved as they are. The notes, timbres and levels are all here; ask before changing them.
 // Solved, the designer's Mark as solved, goes with its confetti: a soft puff, then a quick retro sparkle up
 // (C6, E6, G6), shorter and brighter than Done's bells. Pending the owner's review.
+// Discard, the toolbar's Discard changes: Sent's sweep mirrored, falling and softer, the changes taken back.
+// Approved by the owner.
 // And the drag handles' (ScrubHandle): the wheel's detents while it's dragged (`wheel`), and the dial's one tap as
 // it starts turning (`dial`). The owner's picks, after trying others (handoff.md, *Sounds*).
 
-export type SoundName = "sent" | "done" | "reply" | "stuck" | "solved" | "wheel" | "dial";
+export type SoundName = "sent" | "discard" | "done" | "reply" | "stuck" | "solved" | "wheel" | "dial";
 
-export const SOUND_NAMES: readonly SoundName[] = ["sent", "done", "reply", "stuck", "solved", "wheel", "dial"];
+export const SOUND_NAMES: readonly SoundName[] = ["sent", "discard", "done", "reply", "stuck", "solved", "wheel", "dial"];
 
 /** The level of every sound: quiet, as they play while the designer works. */
 const VOLUME = 0.22;
@@ -44,6 +46,8 @@ const BELL: Array<[number, number]> = [
 const SOUNDS: Record<SoundName, Tone[]> = {
   // A quick sweep up: off it goes.
   sent: [{ freq: 520, to: 1040, glide: 0.11, at: 0, decay: 0.16, gain: 0.5, partials: [[2, 0.08]] }],
+  // Discard changes: Sent mirrored, a sweep down an octave, a little slower and quieter: taken back, not an error.
+  discard: [{ freq: 880, to: 440, glide: 0.14, at: 0, decay: 0.2, gain: 0.4, partials: [[2, 0.06]] }],
   // G5 then C6, close together: settled.
   done: [
     { freq: 783.99, at: 0, decay: 0.5, gain: 0.7, partials: BELL },

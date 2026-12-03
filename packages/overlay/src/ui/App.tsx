@@ -981,7 +981,11 @@ export function App({ host, dev, nameAttributes, history, session, onReattach, o
         sendCount={sendCount}
         onSend={sendChanges}
         discardCount={session?.unsent ?? history.changes({ unsent: true }).length}
-        onDiscard={() => (session ? session.discard() : history.discard())}
+        onDiscard={() => {
+          if (session) session.discard();
+          else history.discard();
+          playSound("discard");
+        }}
         pending={running}
         alerts={toolbarAlerts}
         onNextJob={nextJob}

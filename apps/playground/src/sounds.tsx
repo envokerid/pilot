@@ -11,6 +11,7 @@ import "../../../packages/overlay/src/ui/components/ScrubHandle/ScrubHandle.css"
 
 const WHEN: Record<SoundName, string> = {
   sent: "Changes sent: Send, a comment, a task",
+  discard: "Discard changes, in the toolbar: the unsent changes taken off the page",
   done: "A job is done, checked, and its changes are in the code",
   reply: "The agent replied in a thread, asked something, or brought versions",
   stuck: "Something's stuck with jobs waiting: Pilot not running, the agent failed or went quiet",

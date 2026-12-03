@@ -2,6 +2,7 @@ import type { WidthCheck } from "./bridge.ts";
 import { attachmentKind, mentionText, requestTargets } from "./types.ts";
 import type {
   AccessibleRequest,
+  AttributeChange,
   BreakFixRequest,
   ChangeSet,
   CommentAction,
@@ -339,7 +340,7 @@ function formatAccessible(changeSet: ChangeSet, request: AccessibleRequest): str
   if (request.references?.length) lines.push("", ...referenceLines(request.references));
   lines.push("", ...elementsSection(request), "", "## What Pilot's audit found", "");
   if (!request.found)
-    lines.push("Pilot couldn't audit a copy of the page this time. Check contrast, names, focus, tap targets and motion from the code, then review it (step 2).");
+    lines.push("Pilot couldn't audit a copy of the page this time. Check contrast, names, images without `alt`, focus, tap targets and motion from the code, then review it (step 2).");
   else if (!request.found.length)
     lines.push(`Pilot audited a copy of the page${tested}: nothing it measures needs fixing. Review the code (step 2) and fix only what it finds.`);
   else lines.push(`Pilot audited a copy of the page${tested}. Fix each of these:`, "", ...request.found.map((f) => `- ${f}`));
@@ -349,13 +350,14 @@ function formatAccessible(changeSet: ChangeSet, request: AccessibleRequest): str
     "",
     "1. **Fix what Pilot found**, the way this project does it (its utilities, its components, its tokens):",
     "   - **Contrast:** change the text color (or, when the text color is the brand's, the background) to the nearest shade that passes, in the project's palette or tokens, keeping the hue. Check it in both color schemes when the project has a dark mode. Say each color you changed, old → new, in your reply: the designer decides brand colors.",
-    "   - **Names:** an `aria-label` for controls with only an icon (and `aria-hidden=\"true\"` on the icon); `alt` text for meaningful images, saying what they show or do, and `alt=\"\"` for decorative ones; a `<label>` for each field (visually hidden with the project's `sr-only` utility when there's no visible one; a placeholder isn't a label). Never add visible text without asking.",
+    "   - **Names:** an `aria-label` for controls with only an icon (and `aria-hidden=\"true\"` on the icon); a `<label>` for each field (visually hidden with the project's `sr-only` utility when there's no visible one; a placeholder isn't a label). Never add visible text without asking.",
+    "   - **Images without `alt`:** give every one an `alt`. A meaningful image gets a short phrase saying what it shows, from the image itself (open its file to look at it if you can), its file name and what's around it (a caption, a heading, the product or person it's for); an image in a link or a button says where it goes or what it does instead. A decorative one (an ornament, or one that repeats the text beside it) gets `alt=\"\"`. Where the images come from data (a list, a CMS, props), write the `alt` from the same data (the product's name), not one fixed text for all. List each `alt` you wrote in your reply, so the designer can check the wording.",
     "   - **Focus:** a visible `:focus-visible` style (`focus-visible:` in Tailwind) for everything that can be tabbed to, in the project's style (its ring or outline utilities); don't remove the browser's outline without a replacement.",
     "   - **Tap targets:** make the hit area at least 24×24px on phones **without changing how it looks or moving anything**: a transparent pseudo-element over it (`after:absolute after:-inset-2`, with `relative` on the control), never a bigger visible control or new spacing.",
     "   - **Motion:** keep animations for people who haven't asked for reduced motion (`motion-safe:`, or a `prefers-reduced-motion` media query) and stop or shorten them for those who have.",
     "2. **Review the code for what Pilot can't measure**, in these elements only: clickable `div`s or `span`s that should be a `button` or a link (with the keyboard working); ARIA that's wrong or redundant (a `role` without its required states, `aria-hidden` on something focusable, ARIA where a native element would do); headings out of order; link text that says nothing out of context (\"click here\", \"read more\" without a visible or hidden label); state shown by color alone; form errors not tied to their field. Fix what's clearly wrong; ask about anything that would change how it looks.",
     "3. **Don't change the layout.** Every element must keep its size and position at every width: no new padding, margins, borders, font sizes or line heights, no wrapping or reordering, nothing added that takes space. Colors, focus styles, and attributes are fine. When you report it done, Pilot audits it again and compares every element's box at a phone width, each breakpoint and a wide desktop with before: anything moved or resized comes back to you, with what's left of the audit, once.",
-    "4. **Your reply is the designer's comment**: tell them what you changed, a short line per fix, grouped (contrast, names, focus, tap targets, motion, code), with each color change old → new; then anything they should decide or check. No preamble.",
+    "4. **Your reply is the designer's comment**: tell them what you changed, a short line per fix, grouped (contrast, names, alt text, focus, tap targets, motion, code), with each color change old → new; then anything they should decide or check. No preamble.",
     "",
     several > 1
       ? `Change only these elements and what they need. If they come from a shared component, fix it there, so every instance gets the fix, as long as its look doesn't change; ask before anything that would. ${firstChecked()}`
@@ -684,9 +686,10 @@ function styleLine(st: CurrentStyle): string {
 }
 
 function formatEdit(edit: ElementEdit, n: number): string[] {
-  const { target, changes, texts } = edit;
+  const { target, changes, texts, attributes } = edit;
   const out = [`## ${n}. \`${target.path}\``, "", ...targetLines(target)];
   if (texts?.length) out.push("", "Text (from → to):", "", ...texts.map((t) => `- ${JSON.stringify(t.from)} → ${JSON.stringify(t.to)}`));
+  if (attributes?.length) out.push("", ...attributeLines(attributes));
   if (!changes.length) return out;
   // The State column only when a change has one, so most prompts stay as they were.
   const withStates = changes.some((c) => c.states?.length);
@@ -705,6 +708,29 @@ function formatEdit(edit: ElementEdit, n: number): string[] {
     [c.removed && removalNote(c), mediaNote(c), conditionNote(c), importantNote(c), equivalentsNote(c)].filter((n): n is string => !!n),
   );
   if (notes.length) out.push("", ...notes.map((n) => `- ${n}`));
+  return out;
+}
+
+/**
+ * An image's `src` and `alt` changes (the Image section), with what each asks of the code: said only in a job that
+ * has one, so other prompts stay as they were.
+ */
+function attributeLines(attributes: readonly AttributeChange[]): string[] {
+  const out = [
+    "Image (from → to), for every width and state:",
+    "",
+    ...attributes.map((a) => `- \`${a.name}\`: ${a.from === undefined ? "*not set*" : JSON.stringify(a.from)} → ${JSON.stringify(a.to)}`),
+    "",
+  ];
+  if (attributes.some((a) => a.name === "src"))
+    out.push(
+      "- `src` is the image the designer picked, by its address on the site as the page loads it: a file in the folder the dev server serves at the root (`/images/hero.jpg` is `public/images/hero.jpg`, or `static/` in SvelteKit), or a built asset (`/assets/hero-a1b2c3.jpg`) whose name gives its source file away, imported the project's way. Change it where the image's address comes from (the markup, a prop, data, a CMS fixture), through the project's image component if it uses one (Next.js's `<Image>`), and keep `srcset`, `sizes`, `width` and `height` in line with the new image.",
+    );
+  if (attributes.some((a) => a.name === "alt"))
+    out.push("- `alt` is what a screen reader says for the image: set it as written, where the image's markup or props come from.");
+  if (attributes.some((a) => a.name === "alt" && a.to === ""))
+    out.push("- `alt` → `\"\"` marks the image decorative, so screen readers skip it: write `alt=\"\"`, the attribute kept and empty, never left out.");
+  out.push("- If the same image element is rendered elsewhere, change only this one's, unless the designer's note says otherwise.");
   return out;
 }
 

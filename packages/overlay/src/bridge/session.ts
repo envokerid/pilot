@@ -1,8 +1,9 @@
-import type { AgentInfo, AgentQuestion, AgentRequest, AgentSetup, AgentSession, ChangeResult, ChangeSet, CommentAction, ConditionResult, CommentAttachment, CommentMessage, CommentReference, ElementTarget, FileToken, Job, JobError, JobStatus, ProjectComponent, ProjectSkill, PropChange, PropSpec, WidthCheck } from "@pilot/protocol";
+import type { AgentInfo, AgentQuestion, AgentRequest, AgentSetup, AgentSession, ChangeResult, ChangeSet, CommentAction, ConditionResult, CommentAttachment, CommentMessage, CommentReference, ElementTarget, FileToken, Job, JobError, JobStatus, ProjectComponent, ProjectImage, ProjectSkill, PropChange, PropSpec, WidthCheck } from "@pilot/protocol";
 import { attachmentType, requestTargets, SHARED_CHOICES } from "@pilot/protocol";
 import { hasCss, subjectLast, validSelector, wordsKey } from "../edits/condition.ts";
 import { checkWidths, problemLines, snapshotAt, type StyleSnapshot, widthsToCheck } from "../checks/widths.ts";
-import { auditAccessibility, type Boxes, layoutChanges } from "../checks/a11y.ts";
+import { auditAccessibility, type Boxes, imageFile, layoutChanges } from "../checks/a11y.ts";
+import { attributeOf } from "../dom/attributes.ts";
 import { stressTest } from "../checks/stress.ts";
 import { addedSince, type Around, aroundOf } from "../dom/added.ts";
 import { componentProps } from "../dom/component.ts";
@@ -622,6 +623,11 @@ export class PilotSession {
     return this.bridge && this.canSendToAgent ? this.bridge.tokens() : Promise.resolve([]);
   }
 
+  /** The images the project's dev server serves (see BridgeClient.images); none without an agent on the page. */
+  projectImages(): Promise<ProjectImage[]> {
+    return this.bridge && this.canSendToAgent ? this.bridge.images() : Promise.resolve([]);
+  }
+
   async uploadFiles(files: File[], preview: (file: File) => Promise<string | undefined>): Promise<ThreadAttachment[] | null> {
     if (!this.bridge) return null;
     const bridge = this.bridge;
@@ -1187,13 +1193,19 @@ export class PilotSession {
           count += result.count;
           found.push(...result.lines.map((l) => prefix + l));
         } else {
-          const result = await auditAccessibility(job.changeSet.page.url, target.selector, testWidths(request.breakpoints, width), width);
+          const given = this.altsGiven(target);
+          const result = await auditAccessibility(job.changeSet.page.url, target.selector, testWidths(request.breakpoints, width), width, given.map((c) => c.target.selector));
           if (!result) continue;
           ran = true;
           tested ||= result.tested;
           boxes[target.selector] = result.boxes;
           count += result.problems.length;
           found.push(...result.problems.map((p) => prefix + p.text));
+          // Not in this job: the designer's, still to send. The agent leaves them be (this job's are in its Image section).
+          for (const c of given.filter((c) => c.job !== id)) {
+            const file = imageFile(c.element.getAttribute("src") ?? "");
+            found.push(`${prefix}Leave the \`alt\` of \`${file || c.target.selector}\` as it is: the designer is giving it one in Pilot.`);
+          }
         }
       }
       const current = this.jobs.find((j) => j.id === id);
@@ -1204,6 +1216,19 @@ export class PilotSession {
     } finally {
       this.prechecking.delete(id);
     }
+  }
+
+  /**
+   * The images in `target` whose `alt` the designer gave in Pilot and the
+   * code doesn't have yet (sent or not): the audit leaves them out, since
+   * their `alt` is the designer's, `alt=""` (decorative) included.
+   */
+  private altsGiven(target: ElementTarget): RecordedChange[] {
+    const root = findTarget(target);
+    if (!root) return [];
+    return this.history
+      .changes()
+      .filter((c) => attributeOf(c.property) === "alt" && c.element.isConnected && root.contains(c.element) && !c.element.hasAttribute("alt"));
   }
 
   /**
@@ -1225,7 +1250,8 @@ export class PilotSession {
       let moved = 0;
       let measuredAt = "";
       for (const [i, target] of targets.entries()) {
-        const result = await auditAccessibility(page.url, target.selector, testWidths(request.breakpoints, width), width);
+        const given = this.altsGiven(target).map((c) => c.target.selector);
+        const result = await auditAccessibility(page.url, target.selector, testWidths(request.breakpoints, width), width, given);
         if (!result) continue;
         measuredAt ||= Object.keys(result.boxes).join(", ");
         issues += result.problems.length;

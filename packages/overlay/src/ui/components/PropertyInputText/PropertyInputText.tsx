@@ -1,6 +1,7 @@
 import type { ComponentChildren, RefObject } from "preact";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { mathResult } from "../../../css/values.ts";
+import { allImages, matchImages, type PageImage } from "../../../dom/images.ts";
 import { allTokens, type Token, type TokenKind } from "../../../dom/tokens.ts";
 import { Icon } from "../Icon/Icon.tsx";
 import { degreesOf, ScrubHandle } from "../ScrubHandle/ScrubHandle.tsx";
@@ -89,6 +90,12 @@ interface PropertyInputTextProps {
    */
   tokens?: { kinds: readonly TokenKind[]; property: string };
   /**
+   * A url field: the same button lists the images instead (the page's, then
+   * the project's, dom/images.ts), narrowed by what's typed while it's open;
+   * a pick is the whole value, applied at once.
+   */
+  images?: boolean;
+  /**
    * The value the element ends up with (computed): while the field holds
    * math (`100% - 20px`), hovering it shows what that comes to (`= 180px`),
    * except while it's being edited.
@@ -126,6 +133,7 @@ export function PropertyInputText({
   icon,
   placeholder,
   tokens,
+  images = false,
   computed,
   disabled = false,
 }: PropertyInputTextProps) {
@@ -257,13 +265,34 @@ export function PropertyInputText({
   const [menu, setMenu] = useState<{ start: number; end: number; query: string; typed: boolean; current?: string } | null>(null);
   const [active, setActive] = useState(-1);
   const pool = useRef<Token[] | null>(null);
-  if (!menu) pool.current = null;
+  const imagePool = useRef<PageImage[] | null>(null);
+  if (!menu) pool.current = imagePool.current = null;
+  else if (images) imagePool.current ??= allImages();
   else pool.current ??= allTokens();
-  const offered = menu && tokens ? matchTokens(pool.current ?? [], tokens.kinds, menu.query, tokens.property) : [];
-  const anyFit = !!menu && !!tokens && (pool.current ?? []).some((t) => tokens.kinds.includes(t.kind));
+  // A url field's images, as the list's rows: the url as the name, the project's file on hover. Nothing typed, the
+  // first few (and the one the field holds), so a project's hundreds don't all load; typed, every match.
+  const imageMatches = menu && images ? matchImages(imagePool.current ?? [], menu.query) : [];
+  const imagesShown = menu && images && !menu.query.trim() ? firstImages(imageMatches, menu.current) : imageMatches;
+  const offered: Token[] = !menu
+    ? []
+    : images
+      ? imagesShown.map(imageRow)
+      : tokens
+        ? matchTokens(pool.current ?? [], tokens.kinds, menu.query, tokens.property)
+        : [];
+  const anyFit = !!menu && (images ? !!imagePool.current?.length : !!tokens && (pool.current ?? []).some((t) => tokens.kinds.includes(t.kind)));
   const followCaret = () => {
     const el = ref.current;
-    if (!el || !tokens?.kinds.length) return;
+    if (!el) return;
+    // Images: what's typed narrows the open list, its first match highlighted.
+    if (images) {
+      if (menu) {
+        setMenu({ ...menu, query: el.value });
+        setActive(el.value.trim() ? 0 : -1);
+      }
+      return;
+    }
+    if (!tokens?.kinds.length) return;
     const at = tokenAt(el.value, el.selectionStart ?? el.value.length);
     if (at) {
       // A new `--`, or the name typed changed: its first match, or none for a bare `--`.
@@ -275,6 +304,12 @@ export function PropertyInputText({
     const el = ref.current;
     if (!el) return;
     if (!editing.current) el.focus(); // focusing selects it all: the token takes the whole value
+    if (images) {
+      imagePool.current = allImages();
+      const url = el.value.trim();
+      setActive(url ? imagePool.current.findIndex((i) => i.url === url) : -1);
+      return setMenu({ start: 0, end: el.value.length, query: "", typed: false, ...(url ? { current: url } : {}) });
+    }
     const start = el.selectionStart ?? 0;
     const end = el.selectionEnd ?? el.value.length;
     const current = tokens ? currentToken(el.value, start, end) : null;
@@ -288,6 +323,15 @@ export function PropertyInputText({
     if (!el || !menu) return;
     // The one it holds: kept as it is.
     if (token.name === menu.current) return setMenu(null);
+    // An image: the whole value, applied at once.
+    if (images) {
+      el.value = token.name;
+      setDraft(token.name);
+      typed.current = true;
+      setMenu(null);
+      report();
+      return onCommit(token.name);
+    }
     const next = insertToken(el.value, menu, token.name);
     el.value = next.text;
     el.setSelectionRange(next.caret, next.caret);
@@ -436,7 +480,7 @@ export function PropertyInputText({
   // this field's text (a page holds only one real selection). With no text
   // there's nothing to draw: the focused look (data-mirror-focus) shows it.
   const drawnSelection = !!mirror?.selected && !!shown;
-  const withTokens = !!tokens?.kinds.length;
+  const withTokens = !!tokens?.kinds.length || images;
   const needsWrap = !!onScrub || !!icon || drawnSelection || withTokens;
 
   // An angle (`200deg`): the scrub handle is a dial, turned to it.
@@ -476,7 +520,7 @@ export function PropertyInputText({
           type="button"
           class="token-button"
           tabIndex={-1}
-          aria-label={`Variables for ${label}`}
+          aria-label={`${images ? "Images" : "Variables"} for ${label}`}
           // Not taking focus: a field being edited keeps its caret, for the token to go there.
           onMouseDown={(e) => e.preventDefault()}
           onClick={() => (menu ? setMenu(null) : openFromButton())}
@@ -490,6 +534,8 @@ export function PropertyInputText({
           any={anyFit}
           active={active}
           current={menu.current}
+          images={images}
+          more={imageMatches.length - imagesShown.length}
           anchor={ref.current.getBoundingClientRect()}
           onActive={setActive}
           onPick={pickToken}
@@ -503,6 +549,21 @@ export function PropertyInputText({
       {needsWrap ? wrapped : input}
     </Tooltip>
   );
+}
+
+/** How many images the list shows before anything's typed (the owner's call, 2026-12-03). */
+export const FIRST_IMAGES = 20;
+
+/** The first FIRST_IMAGES images, and the one the field holds (`current`) when it's further down. */
+function firstImages(images: PageImage[], current?: string): PageImage[] {
+  const first = images.slice(0, FIRST_IMAGES);
+  const held = current ? images.find((i) => i.url === current) : undefined;
+  return held && !first.includes(held) ? [...first, held] : first;
+}
+
+/** An image as a row of the list (TokenMenu): its url as the name, the project's file on hover. */
+function imageRow(image: PageImage): Token {
+  return { name: image.url, value: "", kind: "other", ...(image.file ? { source: { name: image.url, file: image.file } } : {}) };
 }
 
 /**

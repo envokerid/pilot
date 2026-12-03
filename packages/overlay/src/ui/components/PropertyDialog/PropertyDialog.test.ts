@@ -847,6 +847,58 @@ describe("placement", () => {
     expect(labels()).toEqual([]);
   });
 
+  it("an image has an Image section first, its src and alt, which edit the history, not the element; nothing else has one", async () => {
+    const { editors: registry } = await import("../../../editors/registry.ts");
+    const img = document.createElement("img");
+    img.setAttribute("src", "/images/a.png");
+    document.body.append(img);
+    const history = new EditHistory();
+    act(() => {
+      render(h(PropertyDialog, { element: img, anchor: img.getBoundingClientRect(), editors: registry, history, listAll: false }), container);
+    });
+    const labels = () => [...container.querySelectorAll(".group-label")].map((l) => l.textContent);
+    expect(labels()[0]).toBe("Image");
+    expect(editorIds().slice(0, 2)).toEqual(["image-src", "image-alt"]);
+    const field = (label: string) => container.querySelector(`input[aria-label="${label}"]`) as HTMLInputElement;
+    expect(field("image source").value).toBe("/images/a.png");
+    // Previewed at the field's left, as background-image's chips.
+    expect((container.querySelector(".input-icon .bg-fill") as HTMLElement | null)?.style.backgroundImage).toContain("/images/a.png");
+    expect(field("image alt text").value).toBe("");
+    act(() => field("image alt text").focus());
+    act(() => {
+      field("image alt text").value = "A cat";
+      field("image alt text").dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    key(field("image alt text"), "Enter");
+    expect(history.changes().map((c) => [c.property, c.value, c.widths, c.states])).toEqual([["attr:alt", "A cat", undefined, undefined]]);
+    expect(img.getAttribute("alt")).toBeNull();
+    const typeIn = (label: string, text: string) => {
+      act(() => field(label).focus());
+      act(() => {
+        field(label).value = text;
+        field(label).dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      key(field(label), "Enter");
+    };
+    // Emptied, alt is `alt=""`: decorative, said in the empty field.
+    typeIn("image alt text", "");
+    expect(history.changes().map((c) => [c.property, c.value])).toEqual([["attr:alt", '""']]);
+    expect(field("image alt text").value).toBe("");
+    expect(field("image alt text").placeholder).toBe("decorative");
+    // Emptied, src isn't a change: the field shows its image again.
+    typeIn("image source", "");
+    expect(history.changes().map((c) => c.property)).toEqual(["attr:alt"]);
+    expect(field("image source").value).toBe("/images/a.png");
+    img.remove();
+    // A div: no Image section, and the search doesn't find src or alt.
+    act(() => {
+      render(h(PropertyDialog, { element, anchor: element.getBoundingClientRect(), editors: registry, listAll: false }), container);
+    });
+    expect(labels()).not.toContain("Image");
+    type("alt");
+    expect(editorIds()).not.toContain("image-alt");
+  });
+
   it("with nothing typed, a reset's values (a `*` rule) aren't listed; the element's own rules and Pilot's edits are", async () => {
     const { editors: registry } = await import("../../../editors/registry.ts");
     const style = document.createElement("style");

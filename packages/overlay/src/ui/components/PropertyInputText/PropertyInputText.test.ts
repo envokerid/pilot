@@ -312,6 +312,14 @@ describe("PropertyInputText's variables", () => {
     expect(input().value).toBe("--space-4"); // kept as it is
   });
 
+  it("the list stays open when the field's own text scrolls (a long value selected from the button); anything else scrolling closes it", () => {
+    openList();
+    act(() => void input().dispatchEvent(new Event("scroll")));
+    expect(container.querySelector(".token-menu")).not.toBeNull();
+    act(() => void window.dispatchEvent(new Event("scroll")));
+    expect(container.querySelector(".token-menu")).toBeNull();
+  });
+
   it("on any other value, nothing is highlighted (no checkmarks); ↓ starts at the top, ↑ at the bottom", () => {
     openList(); // the field holds 16px
     expect(active()).toBeNull();

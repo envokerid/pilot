@@ -2,6 +2,7 @@
 import { h, render } from "preact";
 import { act } from "preact/test-utils";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { setProjectImages } from "../../dom/images.ts";
 import { EditHistory } from "../../edits/history.ts";
 import { matchEditors } from "../registry.ts";
 import { backgroundImageEditor } from "./BackgroundImageEditor.tsx";
@@ -126,7 +127,9 @@ describe("background-image", () => {
     expect(last()).toBe("linear-gradient(to right in srgb, red, blue)");
     expect(combo("gradient hue interpolation")).toBeNull();
     // Cleared (Backspace on the select): none written, the browser's.
-    act(() => (combo("gradient interpolation") as HTMLElement).dispatchEvent(new KeyboardEvent("keydown", { key: "Backspace", bubbles: true })));
+    act(() => {
+      (combo("gradient interpolation") as HTMLElement).dispatchEvent(new KeyboardEvent("keydown", { key: "Backspace", bubbles: true }));
+    });
     expect(last()).toBe("linear-gradient(to right, red, blue)");
   });
 
@@ -211,6 +214,54 @@ describe("background-image", () => {
     expect(container.querySelector(".layer-chip-hint")?.textContent).toBe("hero.jpg");
   });
 
+  it("the url's images button: the page's images and the project's, narrowed by what's typed; a pick is the url", () => {
+    const img = document.createElement("img");
+    img.src = "/images/hero.jpg";
+    document.body.append(img);
+    setProjectImages([{ url: "/logo.svg", file: "public/logo.svg" }]);
+    try {
+      mount();
+      add();
+      const rows = () => [...container.querySelectorAll('[aria-label="Images"] [role="option"]')].map((o) => o.textContent);
+      act(() => button("Images for background image url").click());
+      expect(rows()).toEqual(["/images/hero.jpg", "/logo.svg"]);
+      const field = input("background image url");
+      act(() => {
+        field.value = "logo";
+        field.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      expect(rows()).toEqual(["/logo.svg"]);
+      act(() => (container.querySelector('[aria-label="Images"] [role="option"]') as HTMLElement).click());
+      expect(last()).toBe('url("/logo.svg")');
+      expect(container.querySelector('[aria-label="Images"]')).toBeNull();
+    } finally {
+      img.remove();
+      setProjectImages([]);
+    }
+  });
+
+  it("the images button shows the first 20 and says how many more; typing shows every match", () => {
+    setProjectImages(Array.from({ length: 25 }, (_, i) => ({ url: `/img/photo-${i + 1}.jpg`, file: `public/img/photo-${i + 1}.jpg` })));
+    try {
+      mount();
+      add();
+      const rows = () => container.querySelectorAll('[aria-label="Images"] [role="option"]').length;
+      const note = () => container.querySelector('[aria-label="Images"] .token-none')?.textContent;
+      act(() => button("Images for background image url").click());
+      expect(rows()).toBe(20);
+      expect(note()).toBe("5 more: type to search");
+      const field = input("background image url");
+      act(() => {
+        field.value = "photo";
+        field.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      expect(rows()).toBe(25);
+      expect(note()).toBeUndefined();
+    } finally {
+      setProjectImages([]);
+    }
+  });
+
   it("a gradient picked as custom stays custom, its CSS in the field, though nothing new is written", () => {
     declared["background-image"] = "linear-gradient(to bottom, #000000, #ffffff)";
     mount();
@@ -219,6 +270,16 @@ describe("background-image", () => {
     expect(changes).toEqual([]);
     expect(chips()).toEqual(["custom"]);
     expect(input("background image value")?.value).toBe("linear-gradient(to bottom, #000000, #ffffff)");
+  });
+
+  it("an image with no url yet picked as custom: an empty field with its placeholder, not url(\"\")", () => {
+    declared["background-image"] = 'url("")';
+    mount();
+    openChip();
+    pickType("custom");
+    expect(changes).toEqual([]);
+    expect(input("background image value")?.value).toBe("");
+    expect(input("background image value")?.placeholder).toBe("url(…)");
   });
 
   it("what the page sets some other way is a custom chip; none is its own, with no +; × on the last clears it", () => {

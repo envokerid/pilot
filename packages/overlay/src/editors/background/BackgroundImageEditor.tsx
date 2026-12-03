@@ -48,9 +48,9 @@ const TYPE_SAMPLES: Partial<Record<BgType, string>> = {
 /**
  * A layer previewed in a 12px frame (mask-image's): a gradient drawn as it is, an image as itself (covering
  * the frame; with no url yet, its type's icon). Custom has its own icon (the image's, in the light text color: a
- * custom layer may be anything), none mask-image's.
+ * custom layer may be anything), none mask-image's. Also an image's src field's (ImageEditors.tsx).
  */
-function BgSwatch({ layer }: { layer: BgLayer | "none" }) {
+export function BgSwatch({ layer }: { layer: BgLayer | "none" }) {
   if (layer === "none") return <Icon name="mask-none" />;
   if (layer.type === "custom") return <Icon name="bg-custom" />;
   if (layer.type === "image" && !layer.url) return <Icon name="bg-image" />;
@@ -146,7 +146,7 @@ function BackgroundImageEditor(props: PropertyEditorProps) {
           hint: layer !== "none" && layer.type === "image" && layer.url ? fileName(layer.url) : undefined,
           swatch: <BgSwatch layer={layer} />,
           // The chip cuts an image's url and a custom layer's CSS: hovered, the whole of it.
-          tooltip: layer !== "none" && (layer.type === "image" || layer.type === "custom") ? layerText(layer) : undefined,
+          tooltip: layer !== "none" && (layer.type === "image" || layer.type === "custom") && layerText(layer) !== urlText("") ? layerText(layer) : undefined,
         };
       })}
       mixed={mixed}
@@ -216,6 +216,7 @@ function LayerRows({
             value={layer.url}
             label="background image url"
             placeholder="/images/hero.jpg"
+            images
             onCommit={(text) => {
               const url = urlOf(text);
               if (url !== layer.url) onUpdate({ type: "image", url });
@@ -331,11 +332,13 @@ function LayerRows({
       {layer !== "none" && layer.type === "custom" && (
         <PropertyRow label="value">
           <PropertyInputText
-            value={layer.text}
+            // A new layer's image with no url yet (`url("")`): an empty field, its placeholder saying what goes there.
+            value={layer.text === urlText("") ? "" : layer.text}
             label="background image value"
             placeholder="url(…)"
             onCommit={(text) => {
               const t = text.trim();
+              if (!t && layer.text === urlText("")) return;
               const valid = !t || typeof CSS === "undefined" || typeof CSS.supports !== "function" || CSS.supports(IMAGE, t);
               if (valid && t !== layer.text) onUpdate({ type: "custom", text: t });
             }}

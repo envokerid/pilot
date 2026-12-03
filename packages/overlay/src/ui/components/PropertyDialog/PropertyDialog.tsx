@@ -7,6 +7,7 @@ import { type Condition, conditionKey } from "../../../edits/condition.ts";
 import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from "preact/hooks";
 import type { BoxArea } from "../../../dom/boxModel.ts";
 import type { EditableElement } from "../../../dom/target.ts";
+import { type ImageAttribute, attributeOf, attributeValue, isImage, storedPageAttribute } from "../../../dom/attributes.ts";
 import { type Span, type WidthKey, applyChange, hasWidthRules, keyFor, mixedReach, pageValueAt, spansOf } from "../../../edits/reach.ts";
 import { type WidthChip, clickWidth, partialWidth, sameChip, takeWidths, widthToFinish } from "../../../edits/widths.ts";
 import { EditHistory, type RecordedChange, longhandsOf } from "../../../edits/history.ts";
@@ -166,7 +167,7 @@ export function PropertyDialog({
   anchor,
   placeBy,
   veiled = false,
-  editors = allEditors,
+  editors: givenEditors = allEditors,
   initialQuery = "",
   listAll = LIST_ALL_EDITORS,
   onQueryChange,
@@ -188,6 +189,8 @@ export function PropertyDialog({
   widthPick,
 }: PropertyDialogProps) {
   const [query, setQueryState] = useState(initialQuery);
+  // The editors for this element: an image's own (its src and alt) only for an `<img>` (appliesTo).
+  const editors = useMemo(() => givenEditors.filter((e) => !e.appliesTo || e.appliesTo(element)), [givenEditors, element]);
   const [ownHistory] = useState(() => new EditHistory());
   const history = sharedHistory ?? ownHistory;
   // The window's width: with no chip, where each property's edits go (the rule that applies there).
@@ -335,7 +338,8 @@ export function PropertyDialog({
     setRowMenu({ x: e.clientX, y: e.clientY, editor });
   };
   const rowValues = (editor: PropertyEditor) => {
-    const properties = [...editor.properties, ...(editor.reads ?? [])];
+    // CSS only: an image's src and alt aren't (dom/attributes.ts).
+    const properties = [...editor.properties, ...(editor.reads ?? [])].filter((p) => !attributeOf(p));
     return rowEntries(properties, fieldValues(element, properties, history, states, widths, windowWidth, condition));
   };
   const paste = () => {
@@ -375,7 +379,7 @@ export function PropertyDialog({
   const inUse = editing ?? focusedEditor;
   const usedEditor = inUse ? findEditor(matches, inUse) : undefined;
   // Under a condition, Pilot's own rule for it: no bars among the page's breakpoints.
-  const reach = usedEditor && !condition ? reachOf(element, usedEditor, history, states, widths, windowWidth) : null;
+  const reach = usedEditor && !condition && !isAttributeEditor(usedEditor) ? reachOf(element, usedEditor, history, states, widths, windowWidth) : null;
   const reachKey = reach ? JSON.stringify(reach) : "";
   // Several selected, no chip: the property in use goes to different widths on them (one's `lg:pt-8`, another's
   // base `pt-4`). Each follows its own rule; the footer says so (the owner's call, 2026-11-28).
@@ -840,10 +844,12 @@ function editorsWithValues(
   condition?: Condition | null,
 ): PropertyEditor[] {
   // Every editor's, and its embedded rows' (transform's translate, rotate and scale, not registered on their own).
-  const properties = [...new Set(editors.flatMap((e) => [...e.properties, ...(e.embeds ?? []).flatMap((x) => x.properties)]))];
+  // CSS only: an image's src and alt (dom/attributes.ts) are always listed for an image, the editors for one only there.
+  const properties = [...new Set(editors.flatMap((e) => [...e.properties, ...(e.embeds ?? []).flatMap((x) => x.properties)]))].filter((p) => !attributeOf(p));
   // As the fields read them (pageValues), Pilot's own changes too.
   const page = pageValues(element, properties, history, states, widths, width, condition);
   const isSet = (p: string) => {
+    if (attributeOf(p)) return true;
     const { declared, at } = page[p] as PageValue;
     if (history.removalOf(element, p, at, states, condition)) return false;
     if (history.valueOf(element, p, at, states, condition) !== null) return true;
@@ -1119,6 +1125,25 @@ function MatchedEditor({
   onResized?(properties: string[]): void;
 }) {
   const [, rerender] = useReducer((n: number) => n + 1, 0);
+  // An image's src and alt: not CSS, so none of the cascade below (AttributeEditor).
+  if (isAttributeEditor(editor))
+    return (
+      <AttributeEditor
+        editor={editor}
+        element={element}
+        others={others}
+        history={history}
+        query={query}
+        focusRequest={focusRequest}
+        onReturnToSearch={onReturnToSearch}
+        onTabOut={onTabOut}
+        onHint={onHint}
+        onChanged={() => {
+          onChanged?.();
+          rerender(0);
+        }}
+      />
+    );
   // A pseudo-element's pill: its own computed values (`::before`'s), for steps and drags.
   const pseudo = states?.find(isPseudoElement);
   const computed = getComputedStyle(element, pseudo ? `::${pseudo}` : null);
@@ -1184,6 +1209,68 @@ function MatchedEditor({
       onTabOut={onTabOut}
       onHint={onHint}
       onInspect={onInspect}
+    />
+  );
+}
+
+/** An editor of an image's own attributes (src, alt: dom/attributes.ts), not CSS. */
+function isAttributeEditor(editor: PropertyEditor): boolean {
+  return editor.properties.length > 0 && editor.properties.every((p) => attributeOf(p));
+}
+
+/**
+ * An image's src or alt, edited: what the field shows is Pilot's value (from
+ * the history), else the page's own attribute; a change goes to every
+ * selected image, for every width and state (an attribute has none: the
+ * chip and the pills don't apply), as one undo step. The page's own value
+ * again drops Pilot's (back to the page's), as `""` from the editor does.
+ * Values as the history holds them: `alt=""` is `EMPTY_ALT`.
+ */
+function AttributeEditor({
+  editor,
+  element,
+  others = [],
+  history,
+  query,
+  focusRequest,
+  onReturnToSearch,
+  onTabOut,
+  onHint,
+  onChanged,
+}: Pick<MatchedEditorProps, "editor" | "element" | "others" | "history" | "query" | "focusRequest" | "onReturnToSearch" | "onTabOut" | "onHint"> & {
+  onChanged(): void;
+}) {
+  const images = [element, ...others].filter(isImage);
+  const valueFor = (el: EditableElement, property: string) => {
+    const name = attributeOf(property) as ImageAttribute;
+    return history.valueOf(el, property, "base") ?? storedPageAttribute(el, name) ?? "";
+  };
+  const declared = Object.fromEntries(editor.properties.map((p) => [p, valueFor(element, p)]));
+  const mixed = new Set(editor.properties.filter((p) => images.some((el) => valueFor(el, p) !== declared[p])));
+  for (const p of mixed) declared[p] = "";
+  const Editor = editor.component;
+  return (
+    <Editor
+      element={element}
+      values={{}}
+      declared={declared}
+      page={Object.fromEntries(editor.properties.map((p) => [p, storedPageAttribute(element, attributeOf(p) as ImageAttribute) ?? ""]))}
+      mixed={mixed}
+      onChange={(property, value, options) => {
+        const name = attributeOf(property) as ImageAttribute;
+        const gesture = options?.gesture ?? {};
+        for (const el of images) {
+          const own = storedPageAttribute(el, name);
+          // Back to the page's own: Pilot's dropped.
+          history.apply(el, property, value === own ? "" : value, gesture, own === null ? {} : { from: attributeValue(own) });
+        }
+        onChanged();
+      }}
+      query={query}
+      focusRequest={focusRequest}
+      onReturnToSearch={onReturnToSearch}
+      onTabOut={onTabOut}
+      onHint={onHint}
     />
   );
 }

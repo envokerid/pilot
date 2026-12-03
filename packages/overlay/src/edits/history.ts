@@ -2,6 +2,7 @@ import type { ElementState, ElementTarget, StyleSource, WidthRange } from "@pilo
 import { sortStates } from "@pilot/protocol";
 import { longhandsOf } from "../css/longhands.ts";
 import { type ForcedCondition, type Preview, stylesheetPreview } from "../dom/preview.ts";
+import { attributeOf, attributePreview } from "../dom/attributes.ts";
 import { type TextPreview, domTextPreview, textRunOf } from "../dom/text.ts";
 import { type Condition, conditionKey, hasCss, sameCondition, wordsKey } from "./condition.ts";
 import { sameStates } from "./states.ts";
@@ -335,7 +336,7 @@ export class EditHistory {
    * what the page gives against what a job asked for (edits/verify.ts).
    */
   probe<T>(changes: RecordedChange[], measure: () => T): T {
-    this.preview.render(changes.filter((c) => textRunOf(c.property) === null).map((c) => (c.value === "" ? { ...c, value: "revert-layer" } : c)));
+    this.preview.render(asCss(changes).map((c) => (c.value === "" ? { ...c, value: "revert-layer" } : c)));
     try {
       return measure();
     } finally {
@@ -499,15 +500,15 @@ export class EditHistory {
   }
 
   /**
-   * The stylesheet's rules: the CSS changes (text changes are shown by the text preview). A forced condition's
+   * The stylesheet's rules: the CSS changes (text changes are shown by the text preview; an image's `src` as the
+   * image drawn in its place, its `alt` not at all, see dom/attributes.ts). A forced condition's
    * changes are marked so: the preview shows them as if it held, beside the project's rules for it made to hold
    * (dom/forced.ts), where the agent's will be.
    */
   private previewRules() {
     const forced = (r: Entry) => !!r.condition && this.forcedKeys.has(conditionKey(r.condition));
     return (
-      this.rules()
-        .filter((r) => textRunOf(r.property) === null)
+      asCss(this.rules())
         // Words only (no CSS to show it by): shown only when forced.
         .filter((r) => !r.condition || hasCss(r.condition) || forced(r))
         .map((r) => (forced(r) ? { ...r, forced: true } : r))
@@ -711,4 +712,20 @@ export function historyShortcut(e: KeyboardEvent, mac = isMac): "undo" | "redo" 
   if (key === "z") return e.shiftKey ? "redo" : "undo";
   if (key === "y" && !mac) return "redo";
   return null;
+}
+
+/**
+ * The changes the preview stylesheet shows: the CSS ones, and an image's `src` as its CSS (`content: url(…)`,
+ * dom/attributes.ts), for every width and state; text and `alt` changes have none.
+ */
+function asCss<T extends { property: string; value: string; widths?: WidthRange; states?: ElementState[]; condition?: Condition }>(changes: T[]): T[] {
+  return changes.flatMap((c): T[] => {
+    if (textRunOf(c.property) !== null) return [];
+    const name = attributeOf(c.property);
+    if (!name) return [c];
+    const css = attributePreview(name, c.value);
+    if (!css) return [];
+    const { widths: _w, states: _s, condition: _c, ...rest } = c;
+    return [{ ...rest, ...css } as T];
+  });
 }

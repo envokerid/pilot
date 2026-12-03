@@ -139,6 +139,11 @@ describe("the bridge between Pilot's processes and the page", () => {
     await writeFile(join(project, "tokens/colors.json"), JSON.stringify({ brand: { $value: "#1cf69e" } }));
     const tokens = await (await app.post("/tokens", {})).json();
     expect(tokens).toEqual({ tokens: [{ name: "brand", value: "#1cf69e", file: "tokens/colors.json", line: 1 }] });
+    // And the images its dev server serves (images.ts): addresses and file names; another site gets nothing.
+    await mkdir(join(project, "public/images"), { recursive: true });
+    await writeFile(join(project, "public/images/hero.jpg"), "");
+    expect(await (await app.post("/images", {})).json()).toEqual({ images: [{ url: "/images/hero.jpg", file: "public/images/hero.jpg" }] });
+    expect((await fakePage(port, "https://evil.example").post("/images", {})).status).toBe(403);
     // The folder stays in the hub: the page's events (agents, launch) never carry it.
     await until(() => app.events.some((e) => e.type === "agents" && e.agents.length > 0));
     expect(JSON.stringify(app.events)).not.toContain(project);

@@ -89,6 +89,7 @@ import {
 } from "./typography/TypographyEditors.tsx";
 import { visibilityEditor } from "./visibility/VisibilityEditor.tsx";
 import { contentEditor } from "./content/ContentEditor.tsx";
+import { imageAltEditor, imageSrcEditor } from "./image/ImageEditors.tsx";
 import { maskCompositeEditor } from "./mask/MaskCompositeEditor.tsx";
 import { maskImageEditor } from "./mask/MaskImageEditor.tsx";
 import { zIndexEditor } from "./z-index/ZIndexEditor.tsx";
@@ -103,6 +104,8 @@ import { maxWidthEditor, minWidthEditor, widthEditor } from "./width/WidthEditor
  * `ui/styles/index.css`.
  */
 export const editors: PropertyEditor[] = [
+  imageSrcEditor,
+  imageAltEditor,
   contentEditor,
   paddingEditor,
   marginEditor,

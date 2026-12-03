@@ -564,7 +564,7 @@ export function CommentWidget({
 
   // The edits chip: on until the designer takes it off, for this message.
   const [withEdits, setWithEdits] = useState(true);
-  const editsCount = edits.styles + edits.texts;
+  const editsCount = edits.styles + edits.texts + (edits.images ?? 0);
   const editsGo = editsCount > 0 && withEdits;
 
   // Words, files, an action, or any of them together; files upload first, so sending can take a moment.

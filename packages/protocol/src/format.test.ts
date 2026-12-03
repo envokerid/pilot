@@ -540,6 +540,9 @@ describe("Pilot's own tests in the prompt", () => {
     expect(text).toContain("- `p` has a contrast of 2.1:1; it needs 4.5:1.");
     expect(text).toContain("Don't change the layout.");
     expect(text).toContain("Your reply is the designer's comment");
+    // Images without alt: described from the image itself and its context, decorative ones empty, each listed in the reply.
+    expect(text).toContain("**Images without `alt`:** give every one an `alt`");
+    expect(text).toContain("List each `alt` you wrote in your reply");
     expect(formatPrompt({ ...changeSet, edits: [], request: { kind: "accessible", target, breakpoints: [] } })).toContain("Pilot couldn't audit a copy of the page");
     expect(formatPrompt({ ...changeSet, edits: [], request: { kind: "accessible", target, breakpoints: [], found: [] } })).toContain("nothing it measures needs fixing");
   });

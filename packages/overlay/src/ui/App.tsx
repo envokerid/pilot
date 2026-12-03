@@ -7,6 +7,7 @@ import { measuredBoxes } from "../dom/measure.ts";
 import { revealInWindow } from "../dom/reveal.ts";
 import { componentName, componentProps } from "../dom/component.ts";
 import { mentionables } from "../dom/mentions.ts";
+import { setProjectImages } from "../dom/images.ts";
 import { setFileTokens } from "../dom/tokens.ts";
 import { findSimilar } from "../dom/similar.ts";
 import { describeElement, type EditableElement, findTarget, isEditable } from "../dom/target.ts";
@@ -541,6 +542,8 @@ export function App({ host, dev, nameAttributes, history, session, onReattach, o
     if (!session || !sendToAgent) return;
     let current = true;
     void session.projectTokens().then((tokens) => current && setFileTokens(tokens));
+    // And the images its dev server serves, for the url fields' images list (dom/images.ts).
+    void session.projectImages().then((images) => current && setProjectImages(images));
     return () => {
       current = false;
     };

@@ -94,7 +94,7 @@ The change set carries it (`StyleChange.condition`; its From and source the proj
 
 ## Text changes
 
-[dom/text.ts](../packages/overlay/src/dom/text.ts). Text edited inline ([page.md](page.md)) is the one non-CSS change.
+[dom/text.ts](../packages/overlay/src/dom/text.ts). Text edited inline ([page.md](page.md)) is one of two non-CSS changes; an image's `src` and `alt` are the other (*Image attributes*, below).
 
 - What's edited is a **text run**: the text between an element's child elements, its text nodes in a row (a comment between them, like React's `<!-- -->`, doesn't break it). A text-only element has one run, its whole text.
 - Each run is recorded in the history like a CSS change, under a reserved property (`textProperty(run)`: `text` for run 0, `text:1`, `text:2`…), with no widths or states: undo, reloads, Send, jobs and the check after done work the same, each run on its own.
@@ -104,9 +104,21 @@ The change set carries it (`StyleChange.condition`; its From and source the proj
 - Descriptions (`describeElement()`'s snippet, an ancestor's too) use the page's own text, so the agent greps for what's in the source.
 - **Known limits:** a run is found by its place among the element's runs, so a re-render that adds or removes child elements before it can shift it. A server-rendered page hydrating after Pilot restores a text change may log a hydration mismatch; the framework re-renders and the observer takes the new nodes in.
 
+## Image attributes
+
+[dom/attributes.ts](../packages/overlay/src/dom/attributes.ts). An `<img>`'s **src** and **alt**, edited in the dialog's Image section ([property-dialog.md](property-dialog.md), *With nothing typed*): not CSS, so each is recorded like a text run, under a reserved property (`attr:src`, `attr:alt`), with no widths or states (an attribute has none: the chip and the pills don't apply), one entry per image, undone, saved across reloads, sent and checked like any other. The owner's ask, 2026-12-03.
+
+- **Pilot never sets them on the element.** `src` shows through the preview stylesheet, as the image drawn in the element's place (`content: url(…)`, which browsers draw for an `<img>`; the element's own `src`, `srcset` and `alt` stay the page's), so what's sent and checked is the page's code; `alt` has nothing to show. Rejected: setting the attribute, which breaks the rule that Pilot never touches the page's elements, and would be undone by the framework's next render anyway.
+- The field shows Pilot's value, else the element's own attribute. The page's own value again, or an empty field, drops Pilot's (back to the page's).
+- The change set gives them as the edit's `attributes: [{ name, from, to }]` (`from` the page's own, absent when the element has none). The prompt lists them under *Image (from → to)*, with what each asks only when there's one (other prompts stay as they were): `src` is an address on the site as the page loads it (a file in the served folder, or a built asset whose name gives its source away), changed where the image's address comes from, through the project's image component, `srcset`, `sizes`, `width` and `height` kept in line.
+- **Checked** by what the page's image shows and says: `src` by its `currentSrc` (a `srcset`'s pick too), the same image when it's the same address, or the same file through an image service (`/_next/image?url=%2Fimages%2Fhero.jpg…`) or built with a hash in its name (`/assets/hero-B2k3dF.jpg`, `sameImage()`); `alt` by its text, spaces evened (an empty one against none at all, apart).
+- **Emptied** (the owner's call, 2026-12-03): **src** isn't a change: an `<img>` without one is a broken image, not a removed one (removing the image is the agent's job, through a comment), so the field shows its image again, and Cmd/Ctrl+Z takes a pick back; never a secret undo. **alt** is `alt=""`: the image marked decorative, so screen readers skip it, typed `""` too (for an image with no `alt` yet, whose field is already empty); the field stays empty and says "decorative". The history holds it as `EMPTY_ALT` (`""` written out), since an empty value there means Pilot's value dropped; the change set's `to` is `""`, and the prompt says to keep the attribute, empty. Rejected: an empty field dropping Pilot's value, as it did at first: it brought the old image back unasked, and gave no way to say "decorative". Make accessible leaves an image whose `alt` the designer gave in Pilot alone ([handoff.md](handoff.md), *Make accessible*).
+- Counted as **image changes** ("2 image changes", `changesLabel()`).
+- **Known limits:** not tried in Firefox yet, whether it draws `content: url(…)` in an image's place (Chrome and Safari do).
+
 ## The change set
 
-`ChangeSet` in [protocol/src/types.ts](../packages/protocol/src/types.ts): page URL, viewport, an optional designer note, and per element its target and `{ property, from, to }` changes (with widths, states, removals), plus `texts`. `buildChangeSet()` ([edits/changeSet.ts](../packages/overlay/src/edits/changeSet.ts)) builds it from the history: per element, the page's own `from`, `to`, removals, widths and states.
+`ChangeSet` in [protocol/src/types.ts](../packages/protocol/src/types.ts): page URL, viewport, an optional designer note, and per element its target and `{ property, from, to }` changes (with widths, states, removals), plus `texts` and an image's `attributes`. `buildChangeSet()` ([edits/changeSet.ts](../packages/overlay/src/edits/changeSet.ts)) builds it from the history: per element, the page's own `from`, `to`, removals, widths and states.
 
 **The target** comes from `describeElement()` ([dom/target.ts](../packages/overlay/src/dom/target.ts)):
 

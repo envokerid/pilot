@@ -138,7 +138,9 @@ One line per item. Tick it when it ships; the details go in the doc for its area
 - [ ] Border: a new component is being designed
 - [ ] Inset areas on the page (none designed)
 - [x] mask-composite
-- [ ] background-image: chips and + in the row, a panel per layer: image (its url), linear and radial gradients with a row per color stop (position and a color chip, the owner's design), custom and none. Size, position and repeat per layer, in its panel only, written as the longhands, and bg-clip. Not yet: icons for repeat and clip (the owner's), conic gradients, picking an image from the project's files
+- [ ] background-image: chips and + in the row, a panel per layer: image (its url), linear and radial gradients with a row per color stop (position and a color chip, the owner's design), custom and none. Size, position and repeat per layer, in its panel only, written as the longhands, and bg-clip. Not yet: icons for repeat and clip (the owner's), conic gradients
+- [x] An image's url picked from a list: the images the page loaded, then the project's served folder's (`public/`), behind the variables button ([property-dialog.md](property-dialog.md), *Images*)
+- [x] An image's Image section: its `src` (with that list) and `alt`, not CSS, shown through the preview stylesheet and checked by what the image shows ([edits.md](edits.md), *Image attributes*). Not yet: an empty `alt` on purpose, Firefox tried
 - [x] mask-image: chips and + in the row, a panel per mask (PropertyPanel), linear (sides, corners, axes, angle) and radial (nine positions) fades, custom and none; mask-composite: intersect with them
 - [ ] Clip-path and other properties about what's drawn
 

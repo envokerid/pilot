@@ -41,6 +41,8 @@ export interface JobRecord {
   question?: AgentQuestion;
   /** The designer's answer: the job went back to the agent with it. */
   answer?: string;
+  /** Its question's thread marked solved unanswered: the copies it asked about stay as they are, and it's asked no more (see resolve). */
+  unanswered?: boolean;
   /** Answered while another job was on its elements: the answer goes once that one is finished (see answer). */
   answerWaits?: boolean;
   /**
@@ -753,11 +755,24 @@ export class PilotSession {
     return (latest?.jobId && this.jobs.find((j) => j.id === latest.jobId)) || null;
   }
 
-  /** The designer is done with a thread: it goes, with its pin. */
+  /**
+   * The designer is done with a thread: it goes, with its pin. A question
+   * still waiting there goes unanswered: the copies it asked about stay as
+   * they are, and the job is checked as any other (what the designer changed
+   * lands). Before, the job kept waiting, and each reload asked it again in
+   * a new thread (the shadow lab, 2026-12-03: the first card's icon asked
+   * about on every reload the agent's later jobs brought).
+   */
   resolve(threadId: string): void {
+    const thread = this.threads.find((t) => t.id === threadId);
+    const waiting = thread && this.openQuestion(thread);
     this.threads = this.threads.filter((t) => t.id !== threadId);
     this.threadElements.delete(threadId);
     this.saveThreads();
+    if (waiting) {
+      this.patch(waiting.id, { unanswered: true });
+      this.verify(this.jobs.find((j) => j.id === waiting.id) as JobRecord);
+    }
   }
 
   /** A comment's (or a task asked from the comment box) job is done: the agent's notes are its reply in the thread (once). */
@@ -1667,8 +1682,8 @@ const NOT_RUNNING_OLDER = "Run npx usepilot in your project's folder (an older P
 const NOT_NAMED = "Its loader doesn't say which project this is: ask your agent to run npx usepilot@latest update, then run npx usepilot";
 
 /** Done, with a question for the designer not answered yet (see PilotSession.ask). */
-export function awaitsAnswer(job: Pick<JobRecord, "status" | "question" | "answer" | "checked">): boolean {
-  return job.status === "done" && !!job.question && !job.answer && !job.checked;
+export function awaitsAnswer(job: Pick<JobRecord, "status" | "question" | "answer" | "checked" | "unanswered">): boolean {
+  return job.status === "done" && !!job.question && !job.answer && !job.unanswered && !job.checked;
 }
 
 /** Not finished yet: waiting, an agent on it, being checked, or its follow-up (a run that failed is over: its changes are unsent again). */

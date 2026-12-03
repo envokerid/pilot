@@ -779,6 +779,33 @@ describe("PilotSession", () => {
     ]);
   });
 
+  it("a question's thread marked solved unanswered: asked no more, after a reload too, and the job is checked", async () => {
+    vi.useFakeTimers();
+    let s = session();
+    hub().emit({ type: "agents", agents: [agent], waiting: 1 });
+    history.apply(el, "padding-top", "20px");
+    const sent = s.send() as { id: string };
+    sheet.textContent = ".card { padding-top: 20px; }";
+    const question = { text: "Not changed yet: every card, or only this one?", choices: ["All of them", "Only this one"] };
+    hub().emit({ type: "job", job: job({ id: sent.id, status: "done", agent, question }) });
+    await vi.advanceTimersByTimeAsync(0);
+    const thread = s.threadFor(el) as NonNullable<ReturnType<typeof s.threadFor>>;
+    s.resolve(thread.id);
+    expect(s.threadFor(el)).toBeNull();
+    expect(s.attention).toEqual([]);
+    // The hub still has it asking, and the page reloads (the agent's next job, a hot reload): no thread again.
+    hub().emit({ type: "job", job: job({ id: sent.id, status: "done", agent, question }) });
+    s.destroy();
+    s = session();
+    hub().emit({ type: "job", job: job({ id: sent.id, status: "done", agent, question }) });
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(s.threadFor(el)).toBeNull();
+    expect(s.attention).toEqual([]);
+    // What the designer changed landed: checked, no follow-up.
+    expect(s.jobs.find((j) => j.id === sent.id)?.checked ?? !s.jobs.some((j) => j.id === sent.id)).toBe(true);
+    expect(posts.some((p) => p.url.includes("follow"))).toBe(false);
+  });
+
   it("a job waiting for an answer holds nothing: a comment with edits there goes at once, and the answer waits for it", async () => {
     vi.useFakeTimers();
     const badge = document.createElement("span");

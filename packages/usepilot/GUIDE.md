@@ -219,6 +219,8 @@ Or write your own answer (only the buttons' exact words are read as "every copy"
 
 Once you answer, the loaders show where the agent works now: on the element it asked about, and with **All of them** on every instance like it on the page. The rest of the job's elements are done.
 
+Don't want to answer? **Mark as solved**: the others stay as they are, and the question isn't asked again.
+
 ## Measuring distances
 
 With an element selected, **hold Alt (Option)** and move the pointer: Pilot shows the distances from the selection to the element under the pointer (or to its parent), in red. Release Alt to go back.

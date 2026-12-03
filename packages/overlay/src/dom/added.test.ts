@@ -40,6 +40,18 @@ describe("added elements", () => {
     expect(addedSince(around).map((e) => e.textContent)).toEqual(["3", "4"]);
   });
 
+  it("after a reload, an element added before others is told by the texts there before, not taken for the last one", () => {
+    const card = page(`<main><article data-it><h2>Pro</h2><p>Price</p><p>Billed yearly</p></article></main>`);
+    const { around } = aroundOf([card]);
+    // The agent's edit reloads the page (plain HTML): a badge paragraph above the price, and the price's text changed too.
+    document.body.innerHTML = `<main><article data-it><h2>Pro</h2><p>Most popular</p><p>Price: $12</p><p>Billed yearly</p></article></main>`;
+    expect(addedSince(around).map((e) => e.textContent)).toEqual(["Most popular"]);
+    // A card added before the commented one, beside it.
+    const { around: beside } = aroundOf([document.querySelector("[data-it]")]);
+    document.body.innerHTML = `<main><article><h2>Free</h2></article><article data-it><h2>Pro</h2><p>Most popular</p><p>Price: $12</p><p>Billed yearly</p></article></main>`;
+    expect(addedSince(beside).map((e) => e.textContent)).toEqual(["Free"]);
+  });
+
   it("with the nodes still there, the new ones are those that weren't, wherever they are", () => {
     const list = page(`<ul data-it><li>1</li><li>2</li></ul>`);
     const { around, present } = aroundOf([list]);

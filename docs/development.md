@@ -18,7 +18,7 @@ pnpm dev
 | `pnpm typecheck` | `tsc` in every workspace package |
 | `pnpm dev:experiments` | The overlay's source on :5199 and the CLI rebuilt on change, for linked projects (below) |
 | `pnpm link-experiment <folder>` | Links another project to this checkout (below) |
-| `node scripts/agent-runs-check.mjs` | Checks that Pilot can run each agent's command-line tool here: a job, a resumed follow-up, what its chat would ask about (a file written outside the project) refused without the run hanging, and a skill picked from the `/` list used; the internet and shell commands shown, as the agent's settings say. `--agents claude,codex,cursor` picks them. The **Agent runs** workflow (`.github/workflows/agent-runs.yml`) runs it on Windows and Linux, with the repo secrets `ANTHROPIC_API_KEY`, `OPENAI_API_KEY` and `CURSOR_API_KEY` |
+| `node scripts/agent-runs-check.mjs` | Checks that Pilot can run each agent's command-line tool here: a job, a resumed follow-up, what its chat would ask about (a file written outside the project) refused without the run hanging, and a skill picked from the `/` list used; the internet and shell commands shown, as the agent's settings say. `--agents claude,codex,cursor` picks them. The **Agent runs** workflow (`.github/workflows/agent-runs.yml`) runs it on Windows and Linux, with the repo secrets `ANTHROPIC_API_KEY`, `OPENAI_API_KEY` and `CURSOR_API_KEY`, each run billed to them: on branch pushes that change how agents are run, or by hand. Never on tags (`branches` set): GitHub ignores `paths` for a tag push, so every release tag ran it, with real Codex runs billed to the OpenAI key (found 2026-12-03) |
 
 Before finishing a change, run `pnpm typecheck` and `pnpm test`.
 

@@ -765,6 +765,8 @@ describe("placement", () => {
     expect(dialogSpot({ left: 100, right: 200, top: 50 }, 260, 1000, noScroll)).toEqual({ left: 208, top: 50 });
     expect(dialogSpot({ left: 700, right: 900, top: 50 }, 260, 1000, noScroll)).toEqual({ left: 432, top: 50 });
     expect(dialogSpot({ left: 100, right: 950, top: 50 }, 260, 1000, noScroll)).toEqual({ left: 732, top: 50 });
+    // Too wide, at the window's top (the page itself): below the selection's actions, inside its corner then.
+    expect(dialogSpot({ left: 0, right: 1000, top: 0 }, 260, 1000, noScroll)).toEqual({ left: 732, top: 32 });
   });
 
   it("the spot is in page coordinates: scrolling moves the dialog with the page", () => {

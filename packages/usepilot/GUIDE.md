@@ -71,6 +71,7 @@ Drag the toolbar by the strip along its top edge; it stays where you put it.
 ## Selecting elements
 
 - **Select** (Option+V), then **hover** an element to see its name and size, and **click** to select it. The click doesn't reach the page, so links and buttons don't fire.
+- **Click where the page has nothing** (an empty page, or below the content) to select the page itself, its `body`, outlined around the window when it's shorter. With **Comment**, that's how you ask your agent to build something on an empty page.
 - **Several elements:** Shift+click adds an element or takes it out. A plain click selects just one again.
 - **Select similar** (a button above the selection's corner) adds every element like the selected one: in a React or Vue app, the same part of every instance of its component (every card's title, not every heading); elsewhere, the same part of every repeated copy.
 - **Show in DOM** (`< >` on the selection's corner) opens the [DOM tree](#the-dom-tree) on it.

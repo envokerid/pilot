@@ -262,6 +262,15 @@ describe("formatPrompt", () => {
     expect(formatPrompt({ ...changeSet, edits: [], request: { kind: "responsive", target, breakpoints: [] } })).toContain("media queries test): none found");
   });
 
+  it("a comment on the body, an empty page to build on: built in the page's own code, not the HTML file the app mounts in", () => {
+    const body = { selector: "body", path: "body", tag: "body", classes: [] };
+    const prompt = formatPrompt({ ...changeSet, edits: [], request: { kind: "comment", target: body, breakpoints: [], thread: [{ from: "designer", text: "Build a pricing page", at: "" }] } });
+    expect(prompt).toContain("It's the page itself, its `<body>`");
+    expect(prompt).toContain("not in the `index.html` a framework app mounts into");
+    const target = changeSet.edits[0]?.target as ChangeSet["edits"][number]["target"];
+    expect(formatPrompt({ ...changeSet, edits: [], request: { kind: "comment", target, breakpoints: [], thread: [{ from: "designer", text: "Calmer", at: "" }] } })).not.toContain("It's the page itself");
+  });
+
   it("no prompt favors one agent or model: edits, comments and tasks read the same for every agent", () => {
     const target = changeSet.edits[0]?.target as ChangeSet["edits"][number]["target"];
     const prompts = [

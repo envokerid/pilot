@@ -6,7 +6,7 @@ Selecting an element opens the property dialog next to it ([PropertyDialog](../p
 
 Strict rules (`dialogSpot()`, `dialogPosition()`):
 
-1. It picks its spot once, when the element is selected: beside it, on its right, else its left, else overlapping its right edge when the element is too wide for either; level with its top.
+1. It picks its spot once, when the element is selected: beside it, on its right, else its left, else overlapping its right edge when the element is too wide for either; level with its top, or, overlapping it at the top of the window (the page itself, a full-width header), below the selection's actions, which are inside its corner then (2026-12-03: it covered Show in DOM). The comment box is placed the same way.
 2. **Editing never moves it.** The element growing, shrinking or moving (a padding, a width, a display change) leaves the dialog where it is, even if the element ends up under it. Don't re-anchor it to the element's live box.
 3. Scrolling moves it with the page: the spot is in page coordinates, and while it's at its spot it's drawn in the page, so it scrolls with no lag (`dialogAnchor`; [page.md](page.md), *Following the page as it scrolls*).
 4. It only shifts to stay on screen: when scrolling would take it off, or when it grows taller than the room below. A shift from growing sticks (`raisedSpot`): the spot moves up with it, so when it shrinks again (the `/` menu, a shorter list) its top stays put instead of dropping back. A shift from scrolling doesn't stick.

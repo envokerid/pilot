@@ -1,3 +1,4 @@
+import { actionsBox } from "../SelectionActions/SelectionActions.tsx";
 import { isModifierQuery } from "../../../search/modifiers.ts";
 import { usedModifiers } from "../../../search/used.ts";
 import { type ElementState, type WidthRange, isPseudoElement } from "@pilot/protocol";
@@ -14,7 +15,7 @@ import { EditHistory, type RecordedChange, longhandsOf } from "../../../edits/hi
 import { editors as allEditors, matchEditors } from "../../../editors/registry.ts";
 import { groupOf, inListOrder, rowsOf } from "../../../editors/listOrder.ts";
 import { type FocusRequest, type PropertyEditor, propertiesOf } from "../../../editors/types.ts";
-import type { PlacedRect } from "../../../select/useElementRect.ts";
+import { type PlacedRect, shownRect } from "../../../select/useElementRect.ts";
 import { px } from "../../px.ts";
 import { useWindowScroll } from "../../useWindowScroll.ts";
 import { Icon } from "../Icon/Icon.tsx";
@@ -471,7 +472,7 @@ export function PropertyDialog({
       if (spot) return setSpot(null);
     }
     if (spot || !ref.current) return;
-    const box = beside.isConnected ? beside.getBoundingClientRect() : anchor;
+    const box = beside.isConnected ? shownRect(beside) : anchor;
     setSpot(dialogSpot(box, ref.current.offsetWidth, vw, scroll));
   });
   useEffect(() => {
@@ -755,7 +756,9 @@ export function needsContent(element: Element, states: readonly ElementState[] |
  * The dialog's spot beside the element, in page coordinates (viewport +
  * scroll), picked when it opens: the element's right side, else its left;
  * for an element too wide for either, overlapping its right edge. Level
- * with the element's top.
+ * with the element's top; overlapping it at the top of the window (the page
+ * itself, a full-width header), below the selection's actions, which are
+ * inside its corner then (actionsBox), so it doesn't cover them.
  */
 export function dialogSpot(
   anchor: { left: number; right: number; top: number },
@@ -763,13 +766,11 @@ export function dialogSpot(
   viewportWidth: number,
   scroll: { x: number; y: number },
 ): { left: number; top: number } {
-  const left =
-    anchor.right + GAP + width <= viewportWidth
-      ? anchor.right + GAP
-      : anchor.left - GAP - width >= 0
-        ? anchor.left - GAP - width
-        : viewportWidth - GAP - width;
-  return { left: left + scroll.x, top: anchor.top + scroll.y };
+  const beside = anchor.right + GAP + width <= viewportWidth ? anchor.right + GAP : anchor.left - GAP - width >= 0 ? anchor.left - GAP - width : null;
+  if (beside !== null) return { left: beside + scroll.x, top: anchor.top + scroll.y };
+  const actions = actionsBox(new DOMRect(anchor.left, anchor.top, anchor.right - anchor.left, 0), 1, viewportWidth);
+  const top = actions.inside ? actions.bottom + GAP : anchor.top;
+  return { left: viewportWidth - GAP - width + scroll.x, top: top + scroll.y };
 }
 
 /**

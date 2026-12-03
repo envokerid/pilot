@@ -12,7 +12,7 @@ import {
 import { Fragment } from "preact";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import type { CommentThread } from "../../../bridge/session.ts";
-import type { PlacedRect } from "../../../select/useElementRect.ts";
+import { type PlacedRect, shownRect } from "../../../select/useElementRect.ts";
 import { px } from "../../px.ts";
 import { useWindowScroll } from "../../useWindowScroll.ts";
 import { Icon } from "../Icon/Icon.tsx";
@@ -318,7 +318,7 @@ export function CommentWidget({
       if (spot) return setSpot(null);
     }
     if (spot || !ref.current) return;
-    const box = beside.isConnected ? beside.getBoundingClientRect() : anchor;
+    const box = beside.isConnected ? shownRect(beside) : anchor;
     setSpot(dialogSpot(box, ref.current.offsetWidth, vw, scroll));
   });
   useEffect(() => {

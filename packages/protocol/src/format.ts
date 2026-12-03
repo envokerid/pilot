@@ -649,6 +649,11 @@ function elementsSection(request: AgentRequest): string[] {
 /** How to find an element: selector, text, source hint. */
 function targetLines(target: ElementTarget): string[] {
   const out = [`- Selector: \`${target.selector}\``];
+  // Selected where the page has nothing (an empty page, to build on): in a framework, the body is the HTML file it mounts in.
+  if (target.tag === "body")
+    out.push(
+      "- It's the page itself, its `<body>`: build what goes on it in the page's own code (the route's page, or the app's root component, what renders into `#root`, `#app` or the root layout), not in the `index.html` a framework app mounts into; only a site without one has its HTML file for that. Its style goes where the project styles the whole page.",
+    );
   if (target.text) out.push(`- Text: "${target.text}"`);
   if (target.source?.component || target.source?.file) {
     const { component, file, line } = target.source;

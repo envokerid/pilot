@@ -3,7 +3,7 @@
 // calls downward ("bing-bong", the cabin's call), Stuck is lower and duller. Each is under a second.
 // The project owner's: approved as they are. The notes, timbres and levels are all here; ask before changing them.
 // Solved, the designer's Mark as solved, goes with its confetti: a soft puff, then a quick retro sparkle up
-// (C6, E6, G6), shorter and brighter than Done's bells. Pending the owner's review.
+// (C6, E6, G6), shorter and brighter than Done's bells. Approved by the owner.
 // Discard, the toolbar's Discard changes: Sent's sweep mirrored, falling and softer, the changes taken back.
 // Approved by the owner.
 // And the drag handles' (ScrubHandle): the wheel's detents while it's dragged (`wheel`), and the dial's one tap as

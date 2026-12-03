@@ -59,6 +59,15 @@ export interface CssPropertyInfo {
    */
   named?: Record<string, string>;
   /**
+   * How much one step moves the value (a pixel of the wheel's drag, an ↑/↓),
+   * per unit, where the usual one is too coarse for this property: 1 for px,
+   * 0.1 for font-relative units (`scrubIncrement()` in css/values.ts).
+   * letter-spacing's 1px is huge (tracking sits between -0.05em and 0.1em),
+   * so the wheel jumped past the value wanted (the owner's find,
+   * 2026-12-03). An empty field or a keyword steps in px. Shift is ×10.
+   */
+  step?: Record<string, number>;
+  /**
    * What the value is (css/values.ts parses, shows and steps each kind):
    * - "length" (the default): `120` is px, units, math (width, padding…);
    * - "integer": a whole number, no unit (order);
@@ -452,7 +461,7 @@ export const CSS_PROPERTIES: Record<string, CssPropertyInfo> = {
   "font-style": { initial: "normal", keywords: [...FONT_STYLE_VALUES], negative: false },
   "font-weight": { initial: "normal", keywords: ["normal", "bold", "bolder", "lighter"], negative: false, kind: "number" },
   "line-height": { initial: "normal", keywords: ["normal"], negative: false, kind: "line-height" },
-  "letter-spacing": { initial: "normal", keywords: ["normal"], negative: true },
+  "letter-spacing": { initial: "normal", keywords: ["normal"], negative: true, step: { px: 0.1, em: 0.01, rem: 0.01 } },
   "text-align": { initial: "start", keywords: ["start", "end", ...TEXT_ALIGN_VALUES], negative: false },
   // Edited by its own editor (css/colors.ts), not as a length.
   color: { initial: "canvastext", keywords: ["currentcolor", "transparent"], negative: false },

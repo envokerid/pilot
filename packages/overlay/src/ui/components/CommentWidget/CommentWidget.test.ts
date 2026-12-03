@@ -239,6 +239,18 @@ describe("CommentWidget's edits chip", () => {
     expect(onSend).toHaveBeenCalledWith("Like this, on mobile too", [], undefined, [], true, []);
   });
 
+  it("with no words, the chip alone can be sent (Send for those edits); taken off, there's nothing to send", async () => {
+    const send = () => container.querySelector('[aria-label^="Send comment"]') as HTMLButtonElement;
+    const onSend = drawWith({ styles: 3, texts: 0 });
+    expect(send().disabled).toBe(false);
+    await press("Enter");
+    expect(onSend).toHaveBeenCalledWith("", [], undefined, [], true, []);
+    render(null, container);
+    drawWith({ styles: 3, texts: 0 });
+    act(() => (chip()?.querySelector("button") as HTMLButtonElement).click());
+    expect(send().disabled).toBe(true);
+  });
+
   it("taken off, they stay for Send; with an action, the chip stays first (they go first, then the action)", async () => {
     const onSend = drawWith({ styles: 1, texts: 1 });
     expect(chip()?.textContent).toBe("1 style change and 1 text change");

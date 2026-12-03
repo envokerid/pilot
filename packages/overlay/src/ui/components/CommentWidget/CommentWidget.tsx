@@ -17,7 +17,9 @@ import { px } from "../../px.ts";
 import { useWindowScroll } from "../../useWindowScroll.ts";
 import { Icon } from "../Icon/Icon.tsx";
 import { PageAnchor } from "../PageAnchor/PageAnchor.tsx";
-import { dialogAnchor, dialogPosition, dialogSpot, raisedSpot } from "../PropertyDialog/PropertyDialog.tsx";
+import { dialogAnchor, dialogPosition, dialogSpot, panelRoom, raisedSpot, roomHeight } from "../PropertyDialog/PropertyDialog.tsx";
+import { draggedSpot, forgetDragged, rememberDragged } from "../../panelSpot.ts";
+import { toolbarBox } from "../../toolbarSpot.ts";
 import { type ChangeCounts, changesLabel } from "../../changesLabel.ts";
 import { PropsList } from "../PropsList/PropsList.tsx";
 import { ScrollThumb } from "../ScrollThumb/ScrollThumb.tsx";
@@ -318,19 +320,26 @@ export function CommentWidget({
       if (spot) return setSpot(null);
     }
     if (spot || !ref.current) return;
+    // Dragged there with the other tool's panel (the property dialog): the same spot (panelSpot.ts).
     const box = beside.isConnected ? shownRect(beside) : anchor;
-    setSpot(dialogSpot(box, ref.current.offsetWidth, vw, scroll));
+    setSpot(draggedSpot(beside) ?? dialogSpot(box, ref.current.offsetWidth, vw, scroll));
   });
   useEffect(() => {
-    const repick = () => setSpot(null);
+    const repick = () => {
+      forgetDragged();
+      setSpot(null);
+    };
     window.addEventListener("resize", repick);
     return () => window.removeEventListener("resize", repick);
   }, []);
-  const spotNow = spot ?? dialogSpot(anchor, size.width, vw, scroll);
-  const { left, top } = dialogPosition(spotNow, size, { width: vw, height: vh }, scroll);
+  const spotNow = spot ?? draggedSpot(beside) ?? dialogSpot(anchor, size.width, vw, scroll);
+  // Clear of the toolbar (panelRoom): moved up, and no taller than the room above it (its thread scrolls).
+  const toolbar = toolbarBox(ref.current);
+  const { left, top } = dialogPosition(spotNow, size, { width: vw, height: vh }, scroll, toolbar);
+  const room = panelRoom(left, size.width, { width: vw, height: vh }, toolbar);
   useLayoutEffect(() => {
     if (!spot) return;
-    const raised = raisedSpot(spot, size, { width: vw, height: vh }, scroll);
+    const raised = raisedSpot(spot, size, { width: vw, height: vh }, scroll, toolbar);
     if (raised !== spot) setSpot(raised);
   }, [size.height]);
 
@@ -362,8 +371,12 @@ export function CommentWidget({
       size,
       { width: vw, height: vh },
       scroll,
+      toolbar,
     );
-    setSpot({ left: shown.left + scroll.x, top: shown.top + scroll.y });
+    const next = { left: shown.left + scroll.x, top: shown.top + scroll.y };
+    setSpot(next);
+    // Kept for the property dialog too, while this selection lasts (panelSpot.ts).
+    rememberDragged(beside, next);
   };
   const onDragEnd = () => {
     drag.current = null;
@@ -585,7 +598,8 @@ export function CommentWidget({
         .filter(([name, to]) => String(to) !== String(pageProps[name]))
         .map(([name, to]) => ({ name, ...(name in pageProps ? { from: pageProps[name] } : {}), to }));
 
-  const canSend = agentOn && !sending && (!!text.trim() || attachments.length > 0 || !!action || !!skill);
+  // Words, files, a `/` pick, or just the edits chip (then they go as a Send of their own: App's sendComment).
+  const canSend = agentOn && !sending && (!!text.trim() || attachments.length > 0 || !!action || !!skill || editsGo);
   const send = async () => {
     if (!canSend) return;
     setSending(true);
@@ -703,7 +717,8 @@ export function CommentWidget({
       <div
         ref={ref}
         class="comment-widget"
-        style={{ left: px(left), top: px(top) }}
+        // No taller than the window, less the toolbar's side (panelRoom): its thread scrolls.
+        style={{ left: px(left), top: px(top), maxHeight: px(roomHeight(room)) }}
         role="dialog"
         aria-label="Comment"
         data-dragging={dragging || undefined}

@@ -22,9 +22,8 @@
     border-color: transparent;
   }
 
-  :scope[data-variant="hover"] {
-    background: hsl(from var(--plt-color-accent) h s l / 7%);
-  }
+  /* Hover: the line and the label, no fill, so the element shows as it is
+     while picking (the owner's call, 2026-12-03; it had the accent at 7%). */
 
   /* A job is on the element (its loader on the corner): the box's fill, the
      accent at 10%, breathes in and out over 2.4s. A layer of its own whose

@@ -25,7 +25,7 @@ import { BoxAreas } from "./components/BoxAreas/BoxAreas.tsx";
 import { GridOverlay } from "./components/GridOverlay/GridOverlay.tsx";
 import { Highlight } from "./components/Highlight/Highlight.tsx";
 import { PropertyDialog, type Reach, type WidthPick } from "./components/PropertyDialog/PropertyDialog.tsx";
-import { awaitsAnswer, type CommentThread, type JobRecord, needsYou, type PilotSession } from "../bridge/session.ts";
+import { awaitsAnswer, type CommentThread, inside, type JobRecord, needsYou, type PilotSession } from "../bridge/session.ts";
 import { elapsed, jobAbout, statusText, whatText } from "./components/JobList/JobList.tsx";
 import { DomTree } from "./components/DomTree/DomTree.tsx";
 import { actionsBox, type Busy, SelectionActions } from "./components/SelectionActions/SelectionActions.tsx";
@@ -39,6 +39,7 @@ import { countChanges } from "./changesLabel.ts";
 import { draftFor, keepDraft } from "./drafts.ts";
 import { loadSelection, saveSelection } from "./selectionKeep.ts";
 import { loadSpot, saveSpot, type ToolbarSpot } from "./toolbarSpot.ts";
+import { forgetDragged } from "./panelSpot.ts";
 import { useViewportWidth } from "./useViewportWidth.ts";
 import { playSound } from "../sounds/output.ts";
 import { watchCues } from "../sounds/cues.ts";
@@ -140,6 +141,8 @@ export function App({ host, dev, nameAttributes, history, session, onReattach, o
   useEffect(() => {
     if (!selected) lastQuery.current = "";
   }, [selected]);
+  // A panel dragged somewhere stays there for this selection, Comment and Select alike (panelSpot.ts); another one is placed beside it again.
+  useEffect(() => forgetDragged(), [selected?.element]);
 
   // The width chip: the viewport widths changes are for (null: the rule that applies at the window's width).
   // Set in the search (`from-1200 `) or by clicking the viewport width; it
@@ -676,6 +679,11 @@ export function App({ host, dev, nameAttributes, history, session, onReattach, o
     skill?: string,
   ): Promise<CommentOutcome> => {
     if (!session || !sendToAgent) return false;
+    // No words, nothing else, just the edits chip: those edits as a Send of their own (the toolbar's count goes down by them).
+    if (!text && !files.length && !action && !props.length && !skill && withEdits) {
+      session.sendOn([element, ...othersRef.current]);
+      return "sent";
+    }
     const attachments = files.length ? await session.uploadFiles(files, thumbnail) : [];
     if (!attachments) return { title: "The file couldn't be attached", detail: "Try again, or send it without the file" };
     // Props picked from the agent's `/props` list: set on this instance, where it's written.
@@ -685,10 +693,8 @@ export function App({ host, dev, nameAttributes, history, session, onReattach, o
     session.comment(element, text, attachments, action, othersRef.current, mentions.flatMap(toReference), withEdits, setting, skill, defaultState ? undefined : (condition ?? undefined));
     return "sent";
   };
-  // How many of them there are, for the chip (the history's changes re-render this).
-  const unsentOnSelection = countChanges(
-    selected ? history.changes({ unsent: true }).filter((c) => c.element === selected.element || others.includes(c.element)) : [],
-  );
+  // How many of them there are, for the chip: on the selection and inside it (the history's changes re-render this).
+  const unsentOnSelection = countChanges(selected ? history.changes({ unsent: true }).filter(inside([selected.element, ...others])) : []);
 
   // Changing how the element looks (an Appearance property: dragging its
   // wheel, or a value changed a moment ago): every highlight goes, so the

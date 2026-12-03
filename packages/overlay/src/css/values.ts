@@ -525,10 +525,6 @@ function normalizeMath(t: string): string {
 const FINE_UNITS = ["em", "rem", "lh", "rlh", "ex", "ch", "cm", "in", "pc"];
 
 /**
- * How much one drag step (scrub) changes a value: 0.1 for font-relative
- * units like rem, where 1 is a big jump, 1 otherwise (px, %, vw…).
- */
-/**
  * How much the value moves for a step of 1: 0.1 for a unitless line-height
  * (it steps by tenths; an empty field too, unless it steps from a computed px
  * value), 1 otherwise. Drags use it to stop at 0.
@@ -540,9 +536,29 @@ export function stepSize(property: string, text: string, computed?: string): num
   return unitless ? 0.1 : 1;
 }
 
-export function scrubIncrement(text: string): number {
-  const unit = displayValue(text.trim().toLowerCase()).match(/^-?\d*\.?\d+([a-z%]*)$/)?.[1] ?? "";
-  return FINE_UNITS.includes(unit) ? 0.1 : 1;
+/**
+ * How much one drag step (scrub) changes a value: the property's own step
+ * for its unit (`step` in css/properties.ts: letter-spacing's 0.1px), else
+ * 0.1 for font-relative units like rem, where 1 is a big jump, 1 otherwise
+ * (px, %, vw…).
+ */
+export function scrubIncrement(text: string, property?: string): number {
+  return (property ? propertyStep(property, text) : null) ?? (FINE_UNITS.includes(unitOf(text)) ? 0.1 : 1);
+}
+
+/**
+ * The property's own step for the value's unit (`step` in css/properties.ts),
+ * an empty field or a keyword in px; null when it has none, for the usual one.
+ */
+export function propertyStep(property: string, text: string): number | null {
+  const step = cssProperty(property).step;
+  if (!step) return null;
+  return step[unitOf(text) || "px"] ?? null;
+}
+
+/** A number's unit as typed (`""` for none, or a keyword, an empty field). */
+function unitOf(text: string): string {
+  return displayValue(text.trim().toLowerCase()).match(/^-?\d*\.?\d+([a-z%]*)$/)?.[1] ?? "";
 }
 
 /**

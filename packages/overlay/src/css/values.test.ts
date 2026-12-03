@@ -165,9 +165,15 @@ describe("CSS property db", () => {
 
 describe("scrubIncrement", () => {
   it("0.1 for font-relative units, 1 otherwise", () => {
-    expect(["2rem", "1.5em", "3lh", "12px", "50%", "10vw", "", "auto"].map(scrubIncrement)).toEqual([
+    expect(["2rem", "1.5em", "3lh", "12px", "50%", "10vw", "", "auto"].map((t) => scrubIncrement(t))).toEqual([
       0.1, 0.1, 0.1, 1, 1, 1, 1, 1,
     ]);
+  });
+
+  it("a property's own step where 1 is too coarse: letter-spacing by 0.1px, 0.01em; from empty or normal, in px", () => {
+    expect(["1px", "0.05em", "0.02rem", "", "normal", "2ch"].map((t) => scrubIncrement(t, "letter-spacing"))).toEqual([0.1, 0.01, 0.01, 0.1, 0.1, 0.1]);
+    // Others as before.
+    expect(scrubIncrement("12px", "padding-top")).toBe(1);
   });
 });
 

@@ -5,7 +5,7 @@ import { findTarget, uniqueSelector } from "../dom/target.ts";
 import { EditHistory } from "../edits/history.ts";
 import { inlinePreview } from "../test/inlinePreview.ts";
 import { DEFAULT_BRIDGE_URL, olderHub } from "./client.ts";
-import { PilotSession, QUIET_MS, timings } from "./session.ts";
+import { inside, PilotSession, QUIET_MS, timings } from "./session.ts";
 
 // The instance's props, as the framework would give them (componentProps reads React's or Vue's internals).
 const instance = vi.hoisted(() => ({ props: null as Record<string, string | number | boolean> | null }));
@@ -482,6 +482,39 @@ describe("PilotSession", () => {
     expect(history.changes({ job: (sent as { id: string }).id })).toEqual([]);
     expect(s.threadFor(el)?.messages.map((m) => m.text)).toEqual(["Like this, on mobile too", "Done, and on mobile."]);
     s.resolve(thread.id);
+  });
+
+  it("a comment's edits are its elements' and their children's; with no words, Send for them alone, the rest left for Send", () => {
+    const title = document.createElement("h3");
+    el.append(title);
+    const other = document.createElement("p");
+    document.body.append(other);
+    const s = session();
+    hub().emit({ type: "agents", agents: [agent], waiting: 1 });
+    history.apply(el, "padding-top", "20px");
+    history.apply(title, "color", "red"); // inside the commented card: goes with it
+    history.apply(other, "color", "blue"); // elsewhere: stays for Send
+    expect(history.changes({ unsent: true }).filter(inside([el])).length).toBe(2);
+    const sent = s.sendOn([el]) as { id: string };
+    const posted = posts.at(-1)?.body as { changeSet: { edits: Array<{ changes: Array<{ property: string }> }>; request?: unknown } };
+    expect(posted.changeSet.request).toBeUndefined();
+    expect(posted.changeSet.edits.flatMap((e) => e.changes.map((c) => c.property)).sort()).toEqual(["color", "padding-top"]);
+    expect(history.changes({ job: sent.id })).toHaveLength(2);
+    // The toolbar's count: only the other element's left.
+    expect(s.unsent).toBe(1);
+    expect(s.threadFor(el)).toBeNull();
+    // With words, a comment takes the children's edits too (on another card: this one's job is on it now).
+    const card = document.createElement("section");
+    const heading = document.createElement("h3");
+    card.append(heading);
+    document.body.append(card);
+    history.apply(heading, "font-size", "20px");
+    s.comment(card, "Bolder", [], undefined, [], [], true);
+    const commented = posts.at(-1)?.body as { changeSet: { edits: Array<{ changes: Array<{ property: string }> }> } };
+    expect(commented.changeSet.edits.flatMap((e) => e.changes.map((c) => c.property))).toEqual(["font-size"]);
+    expect(s.unsent).toBe(1);
+    other.remove();
+    card.remove();
   });
 
   it("with an action or a skill, the edits go first as a job of their own, then it, queued after them", async () => {

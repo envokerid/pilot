@@ -365,6 +365,20 @@ export class PilotSession {
     return job;
   }
 
+  /**
+   * Send for `elements` only: their unsent changes and their children's
+   * (`inside`), as a job of their own, the rest left for Send. The comment
+   * box's Send with no words, just its edits chip (the toolbar's count goes
+   * down by them). Held, as Send's, where a job is on the element.
+   */
+  sendOn(elements: Element[]): JobRecord | null {
+    if (!this.canSendToAgent) return null;
+    const only = inside(elements);
+    for (const change of this.history.changes({ unsent: true }).filter(only)) if (this.jobOn(change.element)) this.held.add(change.element);
+    this.saveHeld();
+    return this.sendChanges((change) => only(change) && !this.held.has(change.element));
+  }
+
   /** The unsent changes `only` picks, as a job. Null when it picks none. */
   private sendChanges(only: (change: RecordedChange) => boolean): JobRecord | null {
     const changes = this.history.changes({ unsent: true }).filter(only);
@@ -664,9 +678,9 @@ export class PilotSession {
     // left them for Send and a skill took them in its own job).
     if ((action || unsent.some((m) => m.skill)) && unsent.some((m) => m.takesEdits) && this.canSendToAgent) {
       const elements = [element, ...others];
-      const only = (change: RecordedChange) => elements.includes(change.element);
+      const only = inside(elements);
       const taken = this.history.changes({ unsent: true }).filter(only);
-      for (const e of elements) this.held.delete(e);
+      for (const c of taken) this.held.delete(c.element);
       this.saveHeld();
       if (taken.length && this.sendChanges(only)) {
         const last = unsent.at(-1);
@@ -697,14 +711,14 @@ export class PilotSession {
       // comment when it asks (its chip, kept): one job, checked like Send's
       // once the agent is done (see verify), the comment's reply in the thread.
       const elements = [element, ...others];
-      const only = (change: RecordedChange) => elements.includes(change.element);
+      const only = inside(elements);
       const taken = unsent.some((m) => m.takesEdits) ? this.history.changes({ unsent: true }).filter(only) : [];
       const edits = taken.length;
       if (edits) {
-        const taken = buildChangeSet(this.history, { unsent: true, id, only });
-        changeSet = { ...changeSet, edits: taken.edits, ...(taken.fileTokens ? { fileTokens: taken.fileTokens } : {}) };
+        const set = buildChangeSet(this.history, { unsent: true, id, only });
+        changeSet = { ...changeSet, edits: set.edits, ...(set.fileTokens ? { fileTokens: set.fileTokens } : {}) };
         this.history.send(id, only);
-        for (const e of elements) this.held.delete(e);
+        for (const c of taken) this.held.delete(c.element);
         this.saveHeld();
       }
       if (edits) sentEdits = countChanges(taken);
@@ -1680,6 +1694,15 @@ const QUIET_DETAIL = "No sign of work for 2 minutes. Click to stop it, then send
 const NOT_RUNNING = "Restart your dev server if Pilot starts with it, or run npx usepilot in your project's folder";
 const NOT_RUNNING_OLDER = "Run npx usepilot in your project's folder (an older Pilot is running, and can't reach this page)";
 const NOT_NAMED = "Its loader doesn't say which project this is: ask your agent to run npx usepilot@latest update, then run npx usepilot";
+
+/**
+ * The changes on `elements` or inside them: what a comment's edits chip
+ * counts and sends (the selection and its children: a card's title edited,
+ * then a comment on the card).
+ */
+export function inside(elements: Element[]): (change: RecordedChange) => boolean {
+  return (change) => elements.some((e) => e === change.element || e.contains(change.element));
+}
 
 /** Done, with a question for the designer not answered yet (see PilotSession.ask). */
 export function awaitsAnswer(job: Pick<JobRecord, "status" | "question" | "answer" | "checked" | "unanswered">): boolean {

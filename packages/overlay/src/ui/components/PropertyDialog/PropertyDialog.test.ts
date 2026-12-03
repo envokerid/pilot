@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { EDIT_ATTRIBUTE, PREVIEW_ATTRIBUTE } from "../../../dom/preview.ts";
 import { EditHistory } from "../../../edits/history.ts";
 import type { PropertyEditor, PropertyEditorProps } from "../../../editors/types.ts";
-import { PropertyDialog, type WidthPick, dialogPosition, dialogSpot, raisedSpot } from "./PropertyDialog.tsx";
+import { PropertyDialog, type WidthPick, dialogPosition, dialogSpot, panelRoom, raisedSpot, roomHeight } from "./PropertyDialog.tsx";
 
 // Stub editors: render their id and the values they receive, expose onChange,
 // record the focus requests they get, and can hand focus back to the search.
@@ -795,6 +795,29 @@ describe("placement", () => {
       left: 208,
       top: 108,
     });
+  });
+
+  it("stays clear of the toolbar: above it when in line with it, shorter when it doesn't fit; beside it, the whole window", () => {
+    // Where it starts: centered 24px above the bottom edge.
+    const toolbar = { left: 350, top: 728, right: 650, bottom: 776 };
+    // In line with it (across): its room ends 8px above the toolbar.
+    expect(panelRoom(400, 280, viewport, toolbar)).toEqual({ top: 0, bottom: 728 });
+    expect(roomHeight(panelRoom(400, 280, viewport, toolbar))).toBe(712);
+    // 300px tall at 600: moved up, its bottom 8px above the toolbar.
+    expect(dialogPosition({ left: 400, top: 600 }, { width: 280, height: 300 }, viewport, noScroll, toolbar)).toEqual({ left: 400, top: 420 });
+    // Beside it: the whole window, as before.
+    expect(panelRoom(660, 280, viewport, toolbar)).toEqual({ top: 0, bottom: 800 });
+    expect(dialogPosition({ left: 660, top: 600 }, { width: 280, height: 300 }, viewport, noScroll, toolbar).top).toBe(492);
+    // As tall as its room (its max-height): at the window's top, its bottom still clear.
+    const tall = dialogPosition({ left: 400, top: 300 }, { width: 280, height: 712 }, viewport, noScroll, toolbar);
+    expect(tall.top).toBe(8);
+    expect(tall.top + 712).toBeLessThanOrEqual(toolbar.top - 8);
+    // Pushed up by the toolbar, the spot moves up with it (shrinking keeps its top).
+    expect(raisedSpot({ left: 400, top: 600 }, { width: 280, height: 300 }, viewport, noScroll, toolbar)).toEqual({ left: 400, top: 420 });
+    // The toolbar dragged to the top: below it.
+    const high = { left: 350, top: 8, right: 650, bottom: 56 };
+    expect(panelRoom(400, 280, viewport, high)).toEqual({ top: 56, bottom: 800 });
+    expect(dialogPosition({ left: 400, top: 20 }, { width: 280, height: 300 }, viewport, noScroll, high).top).toBe(64);
   });
 
   it("editing the element doesn't move the dialog: its box changing later is ignored", () => {

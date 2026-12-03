@@ -1,6 +1,7 @@
 import type { ElementState, ElementTarget, StyleSource, WidthRange } from "@pilot/protocol";
 import { sortStates } from "@pilot/protocol";
 import { longhandsOf } from "../css/longhands.ts";
+import { pickSide, sourcesOf } from "../dom/declared.ts";
 import { type ForcedCondition, type Preview, stylesheetPreview } from "../dom/preview.ts";
 import { attributeOf, attributePreview } from "../dom/attributes.ts";
 import { type TextPreview, domTextPreview, textRunOf } from "../dom/text.ts";
@@ -682,6 +683,12 @@ function valueIn(entry: Entry, property: string): string {
   const style = document.createElement("div").style;
   style.setProperty(entry.property, entry.value);
   const value = style.getPropertyValue(property);
+  // A var() keeps the browser from splitting a shorthand (`border-color: var(--brand)` gives no border-top-color):
+  // the longhand's part read from its text, as the page's own shorthands are (dom/declared.ts).
+  if (!value && /var\(/i.test(entry.value)) {
+    const source = sourcesOf(property).find((s) => s.property === entry.property);
+    return (source?.side ? pickSide(entry.value, source.side) : source?.pick ? source.pick(entry.value) : null) ?? "";
+  }
   return implicitReset(entry.value, value) ? "" : value;
 }
 

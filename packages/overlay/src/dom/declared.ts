@@ -207,10 +207,12 @@ export function sourcesOf(property: string): Source[] {
     const logical = `border-${v === "top" ? "start" : "end"}-${h === "left" ? "start" : "end"}-radius`;
     return [{ property }, { property: logical }, { property: "border-radius", side: { of: "box", index } }];
   }
-  const border = property.match(/^border-(top|right|bottom|left)-width$/);
+  // A side's width, style or color also comes from `border-width` / `-style` / `-color`, when CSSOM can't expand it
+  // (var(): `border-color: var(--brand)` leaves border-top-color empty, and the page's own `currentcolor` won).
+  const border = property.match(/^border-(top|right|bottom|left)-(width|style|color)$/);
   if (border) {
     const side = border[1] as Side;
-    return [{ property }, { property: "border-width", side: { of: "box", index: SIDES.indexOf(side) } }];
+    return [{ property }, { property: `border-${border[2]}`, side: { of: "box", index: SIDES.indexOf(side) } }];
   }
   return [{ property }];
 }

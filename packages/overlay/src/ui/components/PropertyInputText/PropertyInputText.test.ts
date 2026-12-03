@@ -331,6 +331,21 @@ describe("PropertyInputText's variables", () => {
     expect(active()).toBe("--space-2");
   });
 
+  it("opened from the button, what's typed narrows it, as the images list: the first match highlighted, a pick the whole value", () => {
+    openList(); // focusing selects the whole value: typing replaces it
+    typeIn("4");
+    expect(names()).toEqual(["--space-4"]);
+    expect(active()).toBe("--space-4");
+    typeIn("var(--space");
+    expect(names()).toEqual(["--space-2", "--space-4"]);
+    typeIn("sp");
+    expect(names()).toEqual(["--space-2", "--space-4"]);
+    typeIn("2");
+    press("Enter");
+    expect(input().value).toBe("var(--space-2)");
+    expect(committed.at(-1)).toBe("var(--space-2)");
+  });
+
   it("typing: a bare `--` highlights nothing, a name its first match", () => {
     act(() => input().focus());
     typeIn("--");

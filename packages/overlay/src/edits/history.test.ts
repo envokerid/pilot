@@ -134,6 +134,17 @@ describe("shorthands", () => {
     expect(longhandsOf("padding-top")).toEqual(["padding-top"]);
   });
 
+  it("a side read out of Pilot's own shorthand with a var(), which the browser doesn't split", () => {
+    history.apply(el, "border-color", "var(--brand)");
+    expect(history.valueOf(el, "border-top-color")).toBe("var(--brand)");
+    expect(history.valueOf(el, "border-left-color")).toBe("var(--brand)");
+    // A variable with an opacity (the color picker's wheel): one value, every side.
+    history.apply(el, "border-color", "color-mix(in srgb, var(--brand) 50%, transparent)");
+    expect(history.valueOf(el, "border-top-color")).toBe("color-mix(in srgb, var(--brand) 50%, transparent)");
+    history.apply(el, "border-color", "var(--a) var(--b)");
+    expect(history.valueOf(el, "border-right-color")).toBe("var(--b)");
+  });
+
   it("undoing a shorthand puts back a longhand that was set on its own", () => {
     history.apply(el, "padding-top", "4px");
     history.apply(el, "padding", "10px");

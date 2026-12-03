@@ -214,6 +214,13 @@ describe("declaredValue (with real stylesheets)", () => {
     expect(pickSide("10px / 20px", { of: "box", index: 0 })).toBeNull();
   });
 
+  it("a border side's color and style come from border-color and border-style when a var() keeps CSSOM from splitting them, over a reset's", () => {
+    sheet("* { border: 0 solid; } .card { border-color: var(--brand); border-style: var(--line) solid; }");
+    expect(declaredValue(element, "border-top-color")?.value).toBe("var(--brand)");
+    expect(declaredValue(element, "border-left-color")?.value).toBe("var(--brand)");
+    expect(declaredValue(element, "border-right-style")?.value).toBe("solid");
+  });
+
   it("a side comes from a shorthand", () => {
     sheet(".card { padding: 10px 18px; }");
     expect(declaredValue(element, "padding-right")?.value).toBe("18px");

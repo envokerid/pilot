@@ -293,7 +293,17 @@ export function PropertyInputText({
       return;
     }
     if (!tokens?.kinds.length) return;
-    const at = tokenAt(el.value, el.selectionStart ?? el.value.length);
+    const caret = el.selectionStart ?? el.value.length;
+    const at = tokenAt(el.value, caret);
+    // Opened from the button: what's typed in its place narrows it, as the images list (`brand`, `var(--bra`), its
+    // first match highlighted; a pick replaces what was typed.
+    if (menu && !menu.typed) {
+      if (caret < menu.start) return setMenu(null);
+      const query = el.value.slice(menu.start, caret).replace(/^\s*(?:var\(\s*)?/, "");
+      setMenu({ start: menu.start, end: caret, query, typed: false });
+      setActive(query.trim() ? 0 : -1);
+      return;
+    }
     if (at) {
       // A new `--`, or the name typed changed: its first match, or none for a bare `--`.
       if (!(menu?.typed && menu.start === at.start && menu.query === at.query)) setActive(at.query ? 0 : -1);

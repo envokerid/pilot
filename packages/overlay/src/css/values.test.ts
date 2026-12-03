@@ -177,6 +177,22 @@ describe("scrubIncrement", () => {
   });
 });
 
+describe("stepping keeps the value's decimals", () => {
+  it("0.025em by 0.01 is 0.035em up and 0.015em down, never rounded to 0.04 or 0.02", () => {
+    expect(stepValue("letter-spacing", "0.025em", 0.01, undefined)).toBe("0.035em");
+    expect(stepValue("letter-spacing", "0.025em", -0.01, undefined)).toBe("0.015em");
+    expect(stepValue("letter-spacing", "0.025em", -0.03, undefined)).toBe("-0.005em");
+    // Many steps at once (a drag's total): no floating-point noise.
+    expect(stepValue("letter-spacing", "0.025em", 7 * 0.01, undefined)).toBe("0.095em");
+    expect(stepValue("padding-top", "1.5rem", 3 * 0.1, undefined)).toBe("1.8rem");
+    expect(stepValue("padding-top", "12.125px", 1, undefined)).toBe("13.125px");
+  });
+
+  it("a computed value (an empty field) still steps from 2 decimals", () => {
+    expect(stepValue("padding-top", "", 1, "16.66667px")).toBe("17.67px");
+  });
+});
+
 describe("other kinds of value", () => {
   it("flex-grow and flex-shrink: numbers without a unit, decimals too, never negative", () => {
     expect(parseValue("flex-grow", "1")).toBe("1");

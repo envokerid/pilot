@@ -496,6 +496,18 @@ export const ICONS = {
       />
     ),
   },
+  // A url field's images list button (image src, background-image's url): four rounded squares, the owner's.
+  images: {
+    size: 8,
+    body: (
+      <>
+        <path d="M2.275 0H1.225C0.548451 0 0 0.548451 0 1.225V2.275C0 2.95155 0.548451 3.5 1.225 3.5H2.275C2.95155 3.5 3.5 2.95155 3.5 2.275V1.225C3.5 0.548451 2.95155 0 2.275 0Z" fill="currentColor" />
+        <path d="M2.275 4.5H1.225C0.548451 4.5 0 5.04845 0 5.725V6.775C0 7.45155 0.548451 8 1.225 8H2.275C2.95155 8 3.5 7.45155 3.5 6.775V5.725C3.5 5.04845 2.95155 4.5 2.275 4.5Z" fill="currentColor" />
+        <path d="M6.775 0H5.725C5.04845 0 4.5 0.548451 4.5 1.225V2.275C4.5 2.95155 5.04845 3.5 5.725 3.5H6.775C7.45155 3.5 8 2.95155 8 2.275V1.225C8 0.548451 7.45155 0 6.775 0Z" fill="currentColor" />
+        <path d="M6.775 4.5H5.725C5.04845 4.5 4.5 5.04845 4.5 5.725V6.775C4.5 7.45155 5.04845 8 5.725 8H6.775C7.45155 8 8 7.45155 8 6.775V5.725C8 5.04845 7.45155 4.5 6.775 4.5Z" fill="currentColor" />
+      </>
+    ),
+  },
   // Stopping the thread's job, next to send (Nucleo UI, media-stop, filled, 12px).
   stop: {
     size: 12,

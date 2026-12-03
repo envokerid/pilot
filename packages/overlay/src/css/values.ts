@@ -82,6 +82,25 @@ function percentOf(value: string): number | null {
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
 /**
+ * `n` moved by `delta`, keeping the decimals of a typed `n` and of the step:
+ * 0.025em by 0.01 is 0.035em, never 0.04em. Rounded only to take off the
+ * floating-point noise (0.1 + 0.2), to 2 decimals at least, as before. A value
+ * that wasn't typed (the computed one, from an empty field: 16.6667px) keeps
+ * 2. Before, every step rounded to 2 decimals, so letter-spacing's 0.025em
+ * went to 0.04 or 0.02 (the owner's find, 2026-12-03).
+ */
+export function stepped(n: number, delta: number, typed = true): number {
+  const places = Math.min(6, Math.max(2, typed ? decimals(n) : 0, decimals(delta)));
+  const f = 10 ** places;
+  return Math.round((n + delta) * f) / f;
+}
+
+/** How many decimals a number has, its floating-point noise left out (0.1 * 3 has 1). */
+function decimals(n: number): number {
+  return (String(Number(Math.abs(n).toFixed(6))).split(".")[1] ?? "").length;
+}
+
+/**
  * How many columns a grid-column value spans, when it ends in `span N`
  * (`span 3 / span 3`, `2 / span 3`, `span 3`). Null for anything else.
  */
@@ -368,6 +387,7 @@ export function stepValue(property: string, text: string, delta: number, compute
   const match = t.match(/^(-?\d*\.?\d+)([a-z%]*)$/);
   let n: number;
   let unit: string;
+  const typed = !!match;
   if (match) {
     n = Number(match[1]);
     unit = match[2] || "px";
@@ -379,7 +399,7 @@ export function stepValue(property: string, text: string, delta: number, compute
     return null;
   }
   if (!Number.isFinite(n)) return null;
-  let next = Math.round((n + delta) * 100) / 100;
+  let next = stepped(n, delta, typed);
   if (!info.negative) next = Math.max(0, next);
   return `${next}${unit}`;
 }
@@ -414,7 +434,7 @@ function stepOther(
       const number = /^-?\d*\.?\d+$/.test(t) ? Number(t) : null;
       const n = number ?? (blank ? Number.parseFloat(computed ?? "") || 0 : null);
       if (n === null) return null;
-      const next = Math.round((n + delta) * 100) / 100;
+      const next = stepped(n, delta, number !== null);
       return String(info.negative ? next : Math.max(0, next));
     }
     case "line-height": {
@@ -423,14 +443,14 @@ function stepOther(
       // about what normal is.
       const unitless = t.match(/^\d*\.?\d+$/);
       const length = t.match(/^(\d*\.?\d+)([a-z%]+)$/);
-      const round = (n: number) => Math.max(0, Math.round(n * 100) / 100);
-      if (unitless) return String(round(Number(t) + delta / 10));
+      const round = (n: number, by: number, typed = true) => Math.max(0, stepped(n, by, typed));
+      if (unitless) return String(round(Number(t), delta / 10));
       if (length && (LENGTH_UNITS as readonly string[]).includes(length[2] as string)) {
-        return `${round(Number(length[1]) + delta)}${length[2]}`;
+        return `${round(Number(length[1]), delta)}${length[2]}`;
       }
       if (!blank) return null;
       const px = computed?.match(/^(\d*\.?\d+)px$/);
-      return px ? `${round(Number(px[1]) + delta)}px` : String(round(1.2 + delta / 10));
+      return px ? `${round(Number(px[1]), delta, false)}px` : String(round(1.2, delta / 10));
     }
     case "grid-line": {
       const span = t.match(/^span (\d+)$/);
@@ -459,7 +479,7 @@ function stepOther(
       const m = (t || "1").match(/^(-?\d*\.?\d+)(%?)$/);
       if (!m) return null;
       const percent = m[2] === "%";
-      const next = Math.round((Number(m[1]) + (percent ? delta : delta / 100)) * 100) / 100;
+      const next = stepped(Number(m[1]), percent ? delta : delta / 100);
       return `${next}${m[2]}`;
     }
     case "percent": {

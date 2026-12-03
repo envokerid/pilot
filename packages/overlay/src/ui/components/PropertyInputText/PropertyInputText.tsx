@@ -535,7 +535,8 @@ export function PropertyInputText({
           onMouseDown={(e) => e.preventDefault()}
           onClick={() => (menu ? setMenu(null) : openFromButton())}
         >
-          <Icon name="variable" />
+          {/* The images list's own icon (four squares); the variables' otherwise. */}
+          <Icon name={images ? "images" : "variable"} />
         </button>
       )}
       {menu && ref.current && (

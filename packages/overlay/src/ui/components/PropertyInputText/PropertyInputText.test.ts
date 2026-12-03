@@ -293,6 +293,16 @@ describe("PropertyInputText's variables", () => {
   const checked = () => container.querySelector(".token-option[data-current] .token-name")?.textContent ?? null;
   const openList = () => act(() => (container.querySelector(".token-button") as HTMLButtonElement).click());
 
+  it("the button's icon: the images list's own (four squares) on a url field, the variables' otherwise", () => {
+    const icon = () => (container.querySelector(".token-button svg") as SVGElement).innerHTML;
+    act(() => render(h(PropertyInputText, { value: "", label: "image source", images: true, onCommit: () => {} }), container));
+    const images = icon();
+    expect(container.querySelectorAll(".token-button svg path")).toHaveLength(4);
+    act(() => render(h(PropertyInputText, { value: "", label: "padding-top", tokens: { kinds: ["length"], property: "padding-top" }, onCommit: () => {} }), container));
+    expect(icon()).not.toBe(images);
+    expect(container.querySelectorAll(".token-button svg path")).toHaveLength(1);
+  });
+
   it("the button on a field holding a variable opens on it, checked, as a select; Enter keeps it", () => {
     act(() =>
       render(

@@ -44,6 +44,8 @@ The workspace packages (`@pilot/overlay`, `@pilot/protocol`, `@pilot/cli`) are i
 
 **The icon gallery**, http://localhost:5180/icons.html ([icons.html](../apps/playground/icons.html)): every icon in `ICONS` (`ui/components/Icon/Icon.tsx`), at 4× and at its own size, on Pilot's background, filtered by name, each with a **Copy SVG** button: as hex (the tokens' values, `currentColor` as contrast-high: what a design tool takes) or as written in `Icon.tsx` (tokens and `currentColor`). For redrawing icons; new ones go back into `ICONS` as usual.
 
+**The Tailwind colors page**, http://localhost:5180/tailwind.html?select=.tw-text ([tailwind.html](../apps/playground/tailwind.html)): a card on Tailwind v4's default colors as its theme writes them (oklch), a few long names among them (`--color-background-lightest`), for how the variables list shows colors and how wide it gets: type `color`, then the field's variable button.
+
 **The sounds page**, http://localhost:5180/sounds.html ([sounds.html](../apps/playground/sounds.html)): each of Pilot's sounds (`mountPilot({ sounds: true })`, [handoff.md](handoff.md), *Sounds*) with a button to play it, for tuning them in `sounds/synth.ts`, Pilot's wheel on a field from 0 to 100, and its dial on an angle, to drag for theirs. The playground plays them with `?sounds` in its address.
 
 **Designing the dialog.** Saving a CSS file reloads the page, which normally closes everything. To keep the dialog on screen while styling it, the playground mounts Pilot with a `dev` option ([apps/playground/src/main.ts](../apps/playground/src/main.ts)):

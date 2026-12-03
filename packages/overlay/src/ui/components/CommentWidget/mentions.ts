@@ -1,6 +1,7 @@
 import { type CommentReference, type ComponentFile, mentionText } from "@pilot/protocol";
 import type { Mentionables } from "../../../dom/mentions.ts";
 import type { TokenKind } from "../../../dom/tokens.ts";
+import { shownValue } from "../TokenMenu/tokens.ts";
 
 /**
  * `@` in the comment box: what's being typed after it, and the matching
@@ -69,7 +70,7 @@ export function mentionOptions({ tokens, breakpoints = [], components, elements 
       // A file's token as the file names it (`color.brand.primary`, `$brand`).
       label: t.source?.name ?? t.name,
       insert: t.source?.name ?? t.name,
-      detail: t.value,
+      detail: shownValue(t.value, t.kind),
       swatch: t.kind === "color" ? t.value : undefined,
       kind: t.kind,
       ...(t.source ? { tokenFile: { file: t.source.file, ...(t.source.line ? { line: t.source.line } : {}) } } : {}),

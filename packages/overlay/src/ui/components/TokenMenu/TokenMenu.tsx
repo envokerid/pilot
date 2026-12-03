@@ -5,6 +5,7 @@ import { scrollWithin } from "../../../dom/reveal.ts";
 import { px } from "../../px.ts";
 import { Icon } from "../Icon/Icon.tsx";
 import { ScrollThumb } from "../ScrollThumb/ScrollThumb.tsx";
+import { shownValue } from "./tokens.ts";
 
 interface TokenMenuProps {
   /** The tokens to offer, in order (see matchTokens). */
@@ -100,7 +101,7 @@ export function TokenMenu({ tokens, any, active, current, images = false, more =
                   {token.source?.name ?? token.name}
                 </span>
               )}
-              {token.value && <span class="token-value">{token.value}</span>}
+              {token.value && <span class="token-value">{shownValue(token.value, token.kind)}</span>}
             </div>
           ))
         ) : (

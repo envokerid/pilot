@@ -359,6 +359,7 @@ export class PilotSession {
     const unsent = this.history.changes({ unsent: true });
     for (const change of unsent) if (this.jobOn(change.element)) this.held.add(change.element);
     this.saveHeld();
+    this.closeTakenOver(unsent.map((c) => c.element));
     const job = this.sendChanges((change) => !this.held.has(change.element));
     // Nothing new went (what was sent before waits for the agent to be signed in): Send still signs it in.
     if (!job) this.signIn();
@@ -374,9 +375,33 @@ export class PilotSession {
   sendOn(elements: Element[]): JobRecord | null {
     if (!this.canSendToAgent) return null;
     const only = inside(elements);
-    for (const change of this.history.changes({ unsent: true }).filter(only)) if (this.jobOn(change.element)) this.held.add(change.element);
+    const unsent = this.history.changes({ unsent: true }).filter(only);
+    for (const change of unsent) if (this.jobOn(change.element)) this.held.add(change.element);
     this.saveHeld();
+    this.closeTakenOver(unsent.map((c) => c.element));
     return this.sendChanges((change) => only(change) && !this.held.has(change.element));
+  }
+
+  /**
+   * The designer sends their own edits (Send, or the comment box's Send with
+   * just its edits chip) on elements a thread is about: the threads the agent
+   * answered there close, as Mark as solved does, quietly (Sent's sound
+   * plays). Edit manually leads there, but any edit of the element counts:
+   * the designer's change comes after the agent's, so its reply is out of
+   * date. Not a thread with a question waiting (its answer is still needed),
+   * nor one still at work (the designer's message last). Its elements: the
+   * thread's own, and the look-alikes its reply selects (All of them).
+   */
+  private closeTakenOver(elements: Element[]): void {
+    const sent = new Set(elements);
+    if (!sent.size) return;
+    for (const thread of [...this.threads]) {
+      const last = thread.messages.at(-1);
+      if (last?.from !== "agent" || last.early || this.openQuestion(thread)) continue;
+      const copies = (last.allCopies ?? []).map((t) => findTarget(t));
+      const about = [this.threadElement(thread), ...this.threadOthers(thread), ...copies];
+      if (about.some((e) => e && sent.has(e))) this.resolve(thread.id);
+    }
   }
 
   /** The unsent changes `only` picks, as a job. Null when it picks none. */

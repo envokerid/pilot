@@ -186,7 +186,7 @@ With **Select** on, **double-click** a text to edit it in place. **Enter** is do
 - A thread with a reply to read shows a **comment icon** on its element and counts on the Comment button, while its element is on the page: a comment on an element that was removed, or isn't on the page right now, counts again once the element is back. Click the icon to open the thread; on the selected element, it opens and closes it. When a reply or a question arrives, the comment icon on its element wiggles to catch your eye.
 - **Edit manually**, under a reply that changed the element's look, switches to Select with those elements selected, to fine-tune what the agent chose. If you answered **All of them** to the agent's question, every look-alike on the page is selected with it, so your tweak goes to all of them. A reply with **Copy instructions** doesn't have it: allow what was refused and ask again first.
 - **Show in DOM**, under a reply whose job added elements to the page, selects what was added and opens the DOM tree on it, with the comment box on it (switch to Select to edit it), even when it doesn't show on the page (empty, or only in a state, like a closed menu's items). The agent says in its reply what makes it show.
-- **Mark as solved** (or Option+Enter) closes the thread.
+- **Mark as solved** (or Option+Enter) closes the thread. Sending your own edits on its element closes it too, once the agent has replied: your change comes after the agent's, so its reply is out of date. A thread with a question for you stays until you answer it or mark it solved.
 - **Stop** (beside send) cancels the job while the agent works.
 
 ## Skills and Pilot's tasks (the / list)

@@ -460,6 +460,47 @@ describe("PilotSession", () => {
     expect(s.threadFor(el)).toBeNull();
   });
 
+  it("sending the designer's own edits on a thread's element closes the thread the agent answered: its reply is out of date", async () => {
+    vi.useFakeTimers();
+    const child = document.createElement("span");
+    el.append(child);
+    const s = session();
+    hub().emit({ type: "agents", agents: [agent], waiting: 1 });
+    const { thread, job: sent } = s.comment(el, "Make it the brand green");
+    // Edited while the agent works: the thread stays (the designer spoke last), the edit waits for the job.
+    history.apply(el, "padding-top", "4px");
+    s.send();
+    expect(s.threadFor(el)?.id).toBe(thread.id);
+    hub().emit({ type: "job", job: job({ id: (sent as { id: string }).id, status: "done", agent, notes: "Done: text-brand." }) });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(s.attention.map((t) => t.id)).toEqual([thread.id]);
+    // An edit inside it, sent: the thread is about the element, not what's in it.
+    history.apply(child, "color", "red");
+    s.send();
+    expect(s.threadFor(el)?.id).toBe(thread.id);
+    // Edit manually, then the comment box's Send with its edits chip: the thread closes, quietly.
+    history.apply(el, "color", "green");
+    s.sendOn([el]);
+    expect(s.threadFor(el)).toBeNull();
+    expect(s.attention).toEqual([]);
+    child.remove();
+  });
+
+  it("a thread with the agent's question waiting stays when the designer sends edits there: its answer is still needed", async () => {
+    vi.useFakeTimers();
+    const s = session();
+    hub().emit({ type: "agents", agents: [agent], waiting: 1 });
+    history.apply(el, "padding-top", "20px");
+    const sent = s.send() as { id: string };
+    hub().emit({ type: "job", job: job({ id: sent.id, status: "done", agent, question: { text: "Every card, or only this one?", choices: ["All of them", "Only this one"] } }) });
+    await vi.advanceTimersByTimeAsync(2_000);
+    const thread = s.threadFor(el);
+    expect(thread).not.toBeNull();
+    history.apply(el, "color", "green");
+    s.send();
+    expect(s.threadFor(el)?.id).toBe(thread?.id);
+  });
+
   it("a comment takes its element's unsent edits along when asked: one job, the edits checked like Send's, the reply in the thread", async () => {
     vi.useFakeTimers();
     const other = document.createElement("p");
@@ -964,13 +1005,12 @@ describe("PilotSession", () => {
     document.body.append(icon);
     const s = session();
     hub().emit({ type: "agents", agents: [agent], waiting: 1 });
-    // The card has a thread already (an earlier comment, answered).
-    const earlier = s.comment(el, "Rounder corners");
-    hub().emit({ type: "job", job: job({ id: earlier.job?.id as string, status: "done", agent, notes: "Done." }) });
-    await vi.advanceTimersByTimeAsync(0);
     history.apply(el, "border-radius", "12px");
     history.apply(icon, "padding-top", "4px");
     const sent = s.send() as { id: string };
+    // The card has a thread already: a comment written while the job works (an answered one would close with the
+    // card's edits sent, see closeTakenOver).
+    s.comment(el, "Rounder corners");
     const question = { text: "Every **Card** and **Icon**, or only the ones you changed?", choices: ["All of them", "Only this"] };
     hub().emit({ type: "job", job: job({ id: sent.id, status: "done", agent, question }) });
     await vi.advanceTimersByTimeAsync(0);

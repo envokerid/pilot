@@ -90,6 +90,33 @@ const SOUNDS: Record<SoundName, Tone[]> = {
 /** How far ahead of the audio clock a sound starts (s): past the blocks already rendered, too little to hear late. */
 export const LOOKAHEAD = 0.012;
 
+const RAN_KEY = "pilot:audio-ran";
+
+/** Whether Pilot's audio ran in this tab before (see SoundPlayer's constructor). */
+function ranBefore(): boolean {
+  try {
+    return sessionStorage.getItem(RAN_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+/** Whether the browser says audio may start without a gesture now; true where it can't say (Chrome). */
+function autoplayAllowed(): boolean {
+  const policy = (navigator as { getAutoplayPolicy?: (type: string) => string }).getAutoplayPolicy;
+  return policy ? policy.call(navigator, "audiocontext") === "allowed" : true;
+}
+
+/**
+ * Whether the context's audio has reached the speakers: its output timestamp
+ * stays at zero until then (its clock stands still too). True where the
+ * browser can't say.
+ */
+function started(context: AudioContext): boolean {
+  if (typeof context.getOutputTimestamp !== "function") return true;
+  return (context.getOutputTimestamp().performanceTime ?? 1) > 0;
+}
+
 /** Plays Pilot's sounds on one AudioContext, made on the first user gesture (browsers block audio before one). */
 export class SoundPlayer {
   private context: AudioContext | null = null;
@@ -104,9 +131,25 @@ export class SoundPlayer {
     if (context?.state === "suspended") void context.resume().catch(() => {});
   };
 
+  /** The audio is running: remembered for this tab, so after a reload it starts with the page (see the constructor). */
+  private readonly ran = () => {
+    if (this.context?.state !== "running") return;
+    try {
+      sessionStorage.setItem(RAN_KEY, "1");
+    } catch {
+      // Not remembered: after a reload it starts on the first gesture.
+    }
+  };
+
   constructor() {
     window.addEventListener("pointerdown", this.unlock, true);
     window.addEventListener("keydown", this.unlock, true);
+    // Its audio ran in this tab before the page reloaded (an agent's edit reloads a plain HTML page): started now,
+    // so it runs by the designer's first drag. A fresh one takes a few hundred ms before it makes a sound (the
+    // speakers starting): started by the drag itself, the drag's first clicks were lost (the owner's find in the
+    // shadow lab, 2026-12-03). Browsers let a page reloaded after a click play (Chrome keeps the click across it);
+    // where one says it won't (getAutoplayPolicy), the first gesture starts it, as before.
+    if (ranBefore() && autoplayAllowed()) this.ensure();
   }
 
   play(name: SoundName): void {
@@ -114,6 +157,9 @@ export class SoundPlayer {
     if (!context || !this.output) return;
     // Not unlocked yet (no gesture since the page loaded): this one is skipped, never queued to play late.
     if (context.state !== "running") return;
+    // Running, but nothing has reached the speakers yet (a fresh context, a few hundred ms): its clock stands still,
+    // so what's set now would play later, all at once. Skipped too.
+    if (!started(context)) return;
     // A moment ahead (LOOKAHEAD), every one: the audio renders in blocks ahead of `currentTime`, so a sound set
     // at it starts in the past, its attack skipped. The wheel's 12ms click lost its start that way (more of it
     // while a drag's first changes kept the page busy), and sounded clipped at the start of a drag (the owner's
@@ -150,6 +196,8 @@ export class SoundPlayer {
     } catch {
       return null;
     }
+    this.context.addEventListener?.("statechange", this.ran);
+    this.ran();
     const master = this.context.createGain();
     master.gain.value = VOLUME;
     // A gentle low-pass over everything: the overtones stay soft on laptop speakers.

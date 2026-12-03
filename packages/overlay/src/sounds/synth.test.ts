@@ -11,6 +11,8 @@ class FakeContext {
   destination = {};
   starts: number[] = [];
   buffers = 0;
+  /** When its audio reached the speakers (performance.now()); 0 until then. */
+  output = 1;
   constructor() {
     FakeContext.last = this;
   }
@@ -37,6 +39,9 @@ class FakeContext {
     const data = new Float32Array(length);
     return { getChannelData: () => data };
   }
+  getOutputTimestamp() {
+    return { contextTime: this.currentTime, performanceTime: this.output };
+  }
   resume() {
     return Promise.resolve();
   }
@@ -49,7 +54,11 @@ const original = window.AudioContext;
 let player: SoundPlayer | null = null;
 afterEach(() => {
   player?.destroy();
+  player = null;
+  FakeContext.last = null;
   window.AudioContext = original;
+  sessionStorage.clear();
+  delete (navigator as { getAutoplayPolicy?: unknown }).getAutoplayPolicy;
 });
 
 describe("SoundPlayer", () => {
@@ -78,5 +87,37 @@ describe("SoundPlayer", () => {
     context.starts = [];
     player.play("wheel");
     expect(context.starts).toEqual([]);
+  });
+
+  it("skips a sound while the audio's clock hasn't started (a fresh context): it would play late, with the others", () => {
+    window.AudioContext = FakeContext as unknown as typeof AudioContext;
+    player = new SoundPlayer();
+    window.dispatchEvent(new Event("pointerdown"));
+    const context = FakeContext.last!;
+    context.output = 0;
+    player.play("wheel");
+    expect(context.starts).toEqual([]);
+    context.output = 812;
+    player.play("wheel");
+    expect(context.starts.length).toBeGreaterThan(0);
+  });
+
+  it("after a reload, starts with the page where its audio ran in the tab before; else on the first gesture", () => {
+    window.AudioContext = FakeContext as unknown as typeof AudioContext;
+    player = new SoundPlayer();
+    expect(FakeContext.last).toBeNull();
+    window.dispatchEvent(new Event("pointerdown"));
+    expect(FakeContext.last).not.toBeNull();
+    player.destroy();
+    // The page reloads.
+    FakeContext.last = null;
+    player = new SoundPlayer();
+    expect(FakeContext.last).not.toBeNull();
+    player.destroy();
+    // A browser that says audio can't start without a gesture now: on the first one, as before.
+    FakeContext.last = null;
+    (navigator as { getAutoplayPolicy?: unknown }).getAutoplayPolicy = () => "allowed-muted";
+    player = new SoundPlayer();
+    expect(FakeContext.last).toBeNull();
   });
 });

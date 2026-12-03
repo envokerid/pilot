@@ -27,6 +27,8 @@ describe("parseBackground", () => {
           { color: "red", position: "" },
           { color: "blue", position: "80%" },
         ],
+        space: "",
+        hue: "",
       },
     ]);
     expect(parseBackground("linear-gradient(45deg, #000 0%, rgb(0 0 0 / 50%) 50%, var(--brand))")).toEqual([
@@ -39,6 +41,8 @@ describe("parseBackground", () => {
           { color: "rgb(0 0 0 / 50%)", position: "50%" },
           { color: "var(--brand)", position: "" },
         ],
+        space: "",
+        hue: "",
       },
     ]);
     expect(parseBackground("linear-gradient(red, blue)")).toMatchObject([{ type: "linear-gradient", direction: "to bottom" }]);
@@ -56,12 +60,37 @@ describe("parseBackground", () => {
       "linear-gradient(red, 30%, blue)",
       "linear-gradient(red 10% 20%, blue)",
       "linear-gradient(var(--tw-gradient-stops))",
-      "linear-gradient(to right in oklab, red, blue)",
+      // Interpolations it doesn't write: another space, a hue on a space without one.
+      "linear-gradient(to right in lab, red, blue)",
+      "linear-gradient(in srgb longer hue, red, blue)",
       "conic-gradient(red, blue)",
       'image-set("a.png" 1x)',
     ]) {
       expect(parseBackground(layer), layer).toEqual([{ type: "custom", text: layer }]);
     }
+  });
+
+  it("reads and writes the interpolation, before or after the direction or the center, a hue only in a polar space", () => {
+    expect(parseBackground("linear-gradient(to right in oklch longer hue, red, blue)")).toMatchObject([
+      { type: "linear-gradient", direction: "to right", space: "oklch", hue: "longer" },
+    ]);
+    expect(parseBackground("linear-gradient(in OKLab 45deg, red, blue)")).toMatchObject([{ direction: "angle", angle: "45deg", space: "oklab", hue: "" }]);
+    expect(parseBackground("linear-gradient(in hsl, red, blue)")).toMatchObject([{ direction: "to bottom", space: "hsl" }]);
+    expect(parseBackground("radial-gradient(in srgb, red, blue)")).toMatchObject([{ type: "radial-gradient", at: "center", space: "srgb" }]);
+    expect(parseBackground("radial-gradient(at top in oklch decreasing hue, red, blue)")).toMatchObject([{ at: "top", space: "oklch", hue: "decreasing" }]);
+    // Written back after the line, the way Tailwind writes it (`to right in oklab`); none when it's the default.
+    for (const css of [
+      "linear-gradient(to right in oklch longer hue, red, blue)",
+      "linear-gradient(45deg in srgb, red, blue)",
+      "radial-gradient(in hsl increasing hue, red, blue)",
+      "radial-gradient(at top in oklab, red, blue)",
+      "linear-gradient(to bottom, red, blue)",
+    ]) {
+      expect(formatBackground(layersOf(css)), css).toBe(css);
+    }
+    // A hue left on a space without one isn't written.
+    const [layer] = layersOf("linear-gradient(to right in oklch longer hue, red, blue)");
+    expect(layerText({ ...(layer as BgLayer & { space: string }), space: "oklab" } as BgLayer)).toBe("linear-gradient(to right in oklab, red, blue)");
   });
 
   it("reads several layers, each on its own", () => {
@@ -96,8 +125,10 @@ describe("formatBackground", () => {
 
 describe("asType", () => {
   const gradient = layersOf("linear-gradient(to right, red, blue)")[0] as BgLayer;
-  it("keeps a gradient's stops between linear and radial, and starts custom from the layer's CSS", () => {
+  it("keeps a gradient's stops between linear and radial (and its interpolation), and starts custom from the layer's CSS", () => {
     expect(layerText(asType(gradient, "radial-gradient") as BgLayer)).toBe("radial-gradient(red, blue)");
+    const blended = layersOf("linear-gradient(to right in oklch longer hue, red, blue)")[0] as BgLayer;
+    expect(layerText(asType(blended, "radial-gradient") as BgLayer)).toBe("radial-gradient(in oklch longer hue, red, blue)");
     expect(asType(gradient, "custom")).toEqual({ type: "custom", text: "linear-gradient(to right, red, blue)" });
     expect(asType(gradient, "image")).toEqual({ type: "image", url: "" });
     expect(asType(gradient, "none")).toBe("none");

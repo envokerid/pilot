@@ -109,6 +109,27 @@ describe("background-image", () => {
     expect(button("Remove color stop 1")).toBeNull();
   });
 
+  it("interpolation: a space picked is written after the line; a polar one shows the hue; cleared, none", () => {
+    declared["background-image"] = "linear-gradient(to right, red, blue)";
+    mount();
+    openChip();
+    const combo = (label: string) => panel()?.querySelector(`[role="combobox"][aria-label="${label}"]`);
+    expect(combo("gradient hue interpolation")).toBeNull();
+    pick(panel(), "gradient interpolation", "oklab");
+    expect(last()).toBe("linear-gradient(to right in oklab, red, blue)");
+    expect(combo("gradient hue interpolation")).toBeNull();
+    pick(panel(), "gradient interpolation", "oklch");
+    pick(panel(), "gradient hue interpolation", "longer");
+    expect(last()).toBe("linear-gradient(to right in oklch longer hue, red, blue)");
+    // Back to a space without a hue: the hue goes with it.
+    pick(panel(), "gradient interpolation", "srgb");
+    expect(last()).toBe("linear-gradient(to right in srgb, red, blue)");
+    expect(combo("gradient hue interpolation")).toBeNull();
+    // Cleared (Backspace on the select): none written, the browser's.
+    act(() => (combo("gradient interpolation") as HTMLElement).dispatchEvent(new KeyboardEvent("keydown", { key: "Backspace", bubbles: true })));
+    expect(last()).toBe("linear-gradient(to right, red, blue)");
+  });
+
   it("the stops' + adds a copy of the last; × takes one off; a position goes after its color", () => {
     declared["background-image"] = "linear-gradient(to right, red, blue)";
     mount();

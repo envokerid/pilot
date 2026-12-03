@@ -15,8 +15,12 @@ import type { PropertyEditor, PropertyEditorProps } from "../types.ts";
 import {
   asType,
   BG_DIRECTIONS,
+  BG_HUES,
+  BG_SPACES,
   BG_TYPES,
   type BgDirection,
+  type BgHue,
+  type BgSpace,
   type BgLayer,
   type BgType,
   fileName,
@@ -24,6 +28,7 @@ import {
   layerText,
   NEW_LAYER,
   placeStop,
+  POLAR,
   type Stop,
   urlText,
   withStop,
@@ -273,6 +278,29 @@ function LayerRows({
       )}
       {gradient && (
         <>
+          {/* The color space it blends in (`in oklch`), and in a polar one which way round the hue goes. Plain
+              selects: the look is the owner's to design. Empty (Select): none written, the browser's. */}
+          <PropertyRow label="interpolation">
+            <PropertySelect
+              value={gradient.space}
+              options={BG_SPACES}
+              label="gradient interpolation"
+              onChange={(s) => {
+                const space = s as BgSpace | "";
+                if (space !== gradient.space) onUpdate({ ...gradient, space, hue: POLAR.includes(space as BgSpace) ? gradient.hue : "" });
+              }}
+            />
+          </PropertyRow>
+          {POLAR.includes(gradient.space as BgSpace) && (
+            <PropertyRow label="hue">
+              <PropertySelect
+                value={gradient.hue}
+                options={BG_HUES}
+                label="gradient hue interpolation"
+                onChange={(h) => h !== gradient.hue && onUpdate({ ...gradient, hue: h as BgHue | "" })}
+              />
+            </PropertyRow>
+          )}
           {gradient.stops.map((stop, i) => (
             <StopRow
               key={i}

@@ -4,7 +4,7 @@ import { POSITIONS, type Position } from "../mask/mask.ts";
 /**
  * background-image as layers the panel edits, and back
  * (BackgroundImageEditor): an image (`url(…)`), a linear or radial gradient
- * with its color stops, as plain CSS. What isn't one of them (a conic or
+ * with its color stops and its interpolation (`in oklch`), as plain CSS. What isn't one of them (a conic or
  * repeating gradient, an image-set(), Tailwind's gradients, which are
  * `var(--tw-gradient-stops)`) is a custom layer: its CSS as text.
  */
@@ -27,6 +27,27 @@ export type BgDirection = (typeof BG_DIRECTIONS)[number];
 export const BG_TYPES = ["image", "linear-gradient", "radial-gradient", "custom", "none"] as const;
 export type BgType = (typeof BG_TYPES)[number];
 
+/**
+ * The color space a gradient blends its colors in (`linear-gradient(to right in oklch, …)`, CSS's color
+ * interpolation method): Tailwind's four (`bg-linear-to-r/oklch`). "" writes none: the browser's (sRGB, with hex
+ * stops). Other spaces CSS has (lab, display-p3…) read as custom.
+ */
+export const BG_SPACES = ["srgb", "hsl", "oklab", "oklch"] as const;
+export type BgSpace = (typeof BG_SPACES)[number];
+
+/** Which way around the hue wheel a polar space (hsl, oklch) goes: "" is CSS's, the shorter. Tailwind's `/longer`… */
+export const BG_HUES = ["shorter", "longer", "increasing", "decreasing"] as const;
+export type BgHue = (typeof BG_HUES)[number];
+
+/** The spaces that have a hue to go around. */
+export const POLAR: readonly BgSpace[] = ["hsl", "oklch"];
+
+/** A gradient's interpolation: its space ("" for none written) and, in a polar one, its hue ("" for the shorter). */
+export interface Blend {
+  space: BgSpace | "";
+  hue: BgHue | "";
+}
+
 /** A color stop: its color, and where it sits (`""`: where the browser spreads it). */
 export interface Stop {
   color: string;
@@ -35,8 +56,8 @@ export interface Stop {
 
 export type BgLayer =
   | { type: "image"; url: string }
-  | { type: "linear-gradient"; direction: BgDirection; angle: string; stops: Stop[] }
-  | { type: "radial-gradient"; at: Position; stops: Stop[] }
+  | ({ type: "linear-gradient"; direction: BgDirection; angle: string; stops: Stop[] } & Blend)
+  | ({ type: "radial-gradient"; at: Position; stops: Stop[] } & Blend)
   | { type: "custom"; text: string };
 
 /** A new gradient's stops: black to white, spread by the browser. */
@@ -66,29 +87,66 @@ export function parseLayer(layer: string): BgLayer | null {
   const m = /^(linear|radial)-gradient\((.*)\)$/is.exec(layer);
   if (!m) return null;
   const args = splitTopLevel(m[2] as string, ",").map((a) => a.trim().replace(/\s+/g, " "));
-  const first = args[0]?.toLowerCase() ?? "";
+  // Its interpolation (`in oklch longer hue`), before or after the direction or `at`: taken out of the first part.
+  const blend = blendOf(args[0] ?? "");
+  if (blend === null) return null;
+  const lineText = blend ? blend.rest : (args[0] ?? "");
+  const first = lineText.toLowerCase();
   const linear = m[1]?.toLowerCase() === "linear";
   // The gradient's line (a direction, or `at …`), when its first part is one: else every part is a stop.
   let lead: { direction: BgDirection; angle: string } | { at: Position } | null = null;
   if (linear) {
     const side = normalizeSide(first);
     if (side) lead = { direction: side, angle: "" };
-    else if (isAngle(first)) lead = { direction: "angle", angle: args[0] as string };
+    else if (isAngle(first)) lead = { direction: "angle", angle: lineText };
+    else if (blend && !first) lead = { direction: "to bottom", angle: "" };
+    else if (blend) return null;
   } else if (/^at /.test(first)) {
     const at = normalizePosition(first.slice(3));
     if (!at) return null;
     lead = { at };
     // A shape or a size (`circle`, `closest-side at top`): not one Pilot writes.
   } else if (/\b(circle|ellipse|closest|farthest)|\sat\s/.test(first)) return null;
+  else if (blend && !first) lead = { at: "center" };
+  else if (blend) return null;
   const stops = (lead ? args.slice(1) : args).map(parseStop);
   // Two stops at least, each a color with one position at most (no hints, no double positions).
   if (stops.length < 2 || stops.some((s) => !s)) return null;
   const parsed = stops as Stop[];
+  const how: Blend = { space: blend?.space ?? "", hue: blend?.hue ?? "" };
   if (linear) {
     const line = lead && "direction" in lead ? lead : { direction: "to bottom" as const, angle: "" };
-    return { type: "linear-gradient", ...line, stops: parsed };
+    return { type: "linear-gradient", ...line, stops: parsed, ...how };
   }
-  return { type: "radial-gradient", at: lead && "at" in lead ? lead.at : "center", stops: parsed };
+  return { type: "radial-gradient", at: lead && "at" in lead ? lead.at : "center", stops: parsed, ...how };
+}
+
+/**
+ * A gradient's first part's interpolation (`to right in oklch longer hue`): its space and hue, and the rest of
+ * the part (`to right`). Undefined when it has none; null when it's one Pilot doesn't write (another space, a
+ * hue on a space without one): the layer is then custom.
+ */
+export function blendOf(part: string): (Blend & { rest: string }) | null | undefined {
+  const words = part.trim().split(" ").filter(Boolean);
+  const lower = words.map((w) => w.toLowerCase());
+  const at = lower.indexOf("in");
+  if (at < 0) return undefined;
+  const space = lower[at + 1] ?? "";
+  let end = at + 2;
+  let hue = "";
+  if (lower[at + 3] === "hue") {
+    hue = lower[at + 2] ?? "";
+    end = at + 4;
+  }
+  if (!(BG_SPACES as readonly string[]).includes(space)) return null;
+  if (hue && (!(BG_HUES as readonly string[]).includes(hue) || !POLAR.includes(space as BgSpace))) return null;
+  return { space: space as BgSpace, hue: hue as BgHue | "", rest: [...words.slice(0, at), ...words.slice(end)].join(" ") };
+}
+
+/** The interpolation as CSS, after the gradient's line (` in oklch longer hue`; "" for none). */
+export function blendText({ space, hue }: Blend): string {
+  if (!space) return "";
+  return ` in ${space}${hue && POLAR.includes(space) ? ` ${hue} hue` : ""}`;
 }
 
 /** A stop as `color [position]`; null for anything else (a hint, two positions). */
@@ -148,9 +206,14 @@ export function layerText(layer: BgLayer): string {
   if (layer.type === "custom") return layer.text.trim();
   if (layer.type === "image") return urlText(layer.url);
   const stops = layer.stops.map(stopText).join(", ");
-  if (layer.type === "radial-gradient") return `radial-gradient(${layer.at === "center" ? "" : `at ${layer.at}, `}${stops})`;
+  const blend = blendText(layer);
+  if (layer.type === "radial-gradient") {
+    // Its center (`at top`) and its interpolation, before the stops; neither when it's the default.
+    const lead = `${layer.at === "center" ? "" : `at ${layer.at}`}${blend}`.trim();
+    return `radial-gradient(${lead ? `${lead}, ` : ""}${stops})`;
+  }
   const line = layer.direction === "angle" ? layer.angle.trim() || "180deg" : layer.direction;
-  return `linear-gradient(${line}, ${stops})`;
+  return `linear-gradient(${line}${blend}, ${stops})`;
 }
 
 /** The layers as background-image's value ("" for none left). */
@@ -162,9 +225,12 @@ export function formatBackground(layers: BgLayer[] | "none"): string {
 /** The layer as another type: a gradient keeps its stops, custom starts from its CSS, an image from no url. */
 export function asType(layer: BgLayer | "none", type: BgType): BgLayer | "none" {
   if (type === "none") return "none";
-  const stops = layer !== "none" && (layer.type === "linear-gradient" || layer.type === "radial-gradient") ? layer.stops : NEW_STOPS;
-  if (type === "linear-gradient") return { type: "linear-gradient", direction: "to bottom", angle: "", stops };
-  if (type === "radial-gradient") return { type: "radial-gradient", at: "center", stops };
+  const gradient = layer !== "none" && (layer.type === "linear-gradient" || layer.type === "radial-gradient") ? layer : null;
+  // A gradient keeps its stops and its interpolation.
+  const stops = gradient?.stops ?? NEW_STOPS;
+  const how: Blend = { space: gradient?.space ?? "", hue: gradient?.hue ?? "" };
+  if (type === "linear-gradient") return { type: "linear-gradient", direction: "to bottom", angle: "", stops, ...how };
+  if (type === "radial-gradient") return { type: "radial-gradient", at: "center", stops, ...how };
   if (type === "image") return { type: "image", url: layer !== "none" && layer.type === "image" ? layer.url : "" };
   return { type: "custom", text: layer === "none" ? "" : layerText(layer) };
 }

@@ -444,6 +444,12 @@ describe("PilotSession", () => {
       ["designer", "Make it the brand green"],
       ["agent", "Done: text-brand."],
     ]);
+    // Its element gone from the page (removed, or not rendered now): not counted, there's no icon to open it by; back, it is again.
+    const parent = el.parentElement as Element;
+    el.remove();
+    expect(s.attention).toEqual([]);
+    parent.append(el);
+    expect(s.attention.map((t) => t.id)).toEqual([thread.id]);
     // The reply goes in the next comment's thread; replying takes it off the designer's list.
     s.comment(el, "A bit lighter");
     expect(s.attention).toEqual([]);

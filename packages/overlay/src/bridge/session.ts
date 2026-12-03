@@ -738,10 +738,13 @@ export class PilotSession {
   /**
    * Threads that need the designer: the agent spoke last (its reply came).
    * Replying (back to the agent) or resolving (gone) takes one off; opening
-   * it doesn't. In the order the threads started, oldest first.
+   * it doesn't. In the order the threads started, oldest first. Only the
+   * ones whose element is on the page: the others have no icon to open them
+   * by, so the Comment button's pill counts what it can take the designer to
+   * (an element removed, or not rendered now, isn't; it's counted again when it's back).
    */
   get attention(): CommentThread[] {
-    return this.threads.filter(needsYou);
+    return this.threads.filter((thread) => needsYou(thread) && !!this.threadElement(thread));
   }
 
   /** Where a thread's latest comment stands: its job, while Pilot still lists it. */

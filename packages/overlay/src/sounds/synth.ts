@@ -87,6 +87,9 @@ const SOUNDS: Record<SoundName, Tone[]> = {
   ],
 };
 
+/** How far ahead of the audio clock a sound starts (s): past the blocks already rendered, too little to hear late. */
+export const LOOKAHEAD = 0.012;
+
 /** Plays Pilot's sounds on one AudioContext, made on the first user gesture (browsers block audio before one). */
 export class SoundPlayer {
   private context: AudioContext | null = null;
@@ -111,8 +114,11 @@ export class SoundPlayer {
     if (!context || !this.output) return;
     // Not unlocked yet (no gesture since the page loaded): this one is skipped, never queued to play late.
     if (context.state !== "running") return;
-    // The handles' at once, with the pointer; the others a moment ahead, so their notes keep time.
-    const start = context.currentTime + (name === "wheel" || name === "dial" ? 0 : 0.01);
+    // A moment ahead (LOOKAHEAD), every one: the audio renders in blocks ahead of `currentTime`, so a sound set
+    // at it starts in the past, its attack skipped. The wheel's 12ms click lost its start that way (more of it
+    // while a drag's first changes kept the page busy), and sounded clipped at the start of a drag (the owner's
+    // find, 2026-12-03); before, the handles' played at `currentTime`, the others 10ms ahead.
+    const start = context.currentTime + LOOKAHEAD;
     for (const tone of SOUNDS[name]) this.tone(context, this.output, start, tone);
   }
 
@@ -152,6 +158,8 @@ export class SoundPlayer {
     soften.frequency.value = 5200;
     master.connect(soften).connect(this.context.destination);
     this.output = master;
+    // The clicks' noise made now, with the context (on the gesture that unlocks it), not on a drag's first click.
+    this.noise(this.context);
     return this.context;
   }
 

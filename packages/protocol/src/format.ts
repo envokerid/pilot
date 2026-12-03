@@ -108,16 +108,20 @@ const PRODUCTION_CODE = "No inline styles, no new `!important` (keep the ones th
  * buttons, short enough to sit on one line.
  */
 export const SHARED_CHOICES = {
-  all: { label: "All of them", means: "change the component (or the shared code) itself, so every instance gets it." },
+  all: {
+    label: "All of them",
+    means:
+      "every one gets it: change the component (or the shared code) itself, taking out what you added for this one alone. Copies with no component (plain HTML, repeated by hand): every look-alike on this page, not other pages.",
+  },
   one: {
     label: "Only this",
     means:
-      "change it where this instance is used, with what the component already accepts: classes passed through its `className` (merged the way the project does, `cn`, `twMerge`), or one of its props. If it accepts neither, add the smallest pass-through (accept a `className`), not a variant. Never inline styles.",
+      "only this one keeps it, changed where this instance is used, with what the component already accepts: classes passed through its `className` (merged the way the project does, `cn`, `twMerge`), or one of its props. If it accepts neither, add the smallest pass-through (accept a `className`), not a variant. Never inline styles. If it's so already, there's nothing more to change.",
   },
   variant: {
     label: "New variant",
     means:
-      "add a named option to the component, the way it defines its variants (a `cva` variant, a `variant` or `size` prop, a modifier class), named for its purpose, and use it here. Say its name in your notes.",
+      "add a named option to the component, the way it defines its variants (a `cva` variant, a `variant` or `size` prop, a modifier class), named for its purpose, and use it here in place of the one-off change. Say its name in your notes.",
   },
 } as const;
 
@@ -129,16 +133,19 @@ export function sharedChoiceMeaning(answer: string): string | null {
 }
 
 /**
- * Shared code the designer changed in only some copies: the agent asks
- * (in its reply, or a run's `pilot` block) rather than guess, unless the designer already
- * said. Every job says it, edits, comments and tasks alike; Pilot counts
- * each element's look-alikes.
+ * Look-alikes the job leaves out: the agent changes only the designer's
+ * copies, then asks whether the others get it too (in its reply, or a run's
+ * `pilot` block), whether they share code or are repeated by hand, unless the
+ * designer already said. Every job says it, edits, comments and tasks alike;
+ * Pilot counts each element's look-alikes. The owner's call, 2026-12-03:
+ * before, it asked only for shared code, leaving that part unchanged until
+ * the answer, so plain HTML's copies never brought the question.
  */
 function sharedCode(): string {
   return [
-    `**Shared code, only some copies:** an element's "Look-alikes" line counts the elements like it that this job leaves out (other instances of its component, or the same part of other copies). If they come from the same code (a shared component, a loop over data), and the designer didn't say which they meant, don't guess: do the rest of the job, leave that part, and ask in one short sentence, the component's name in **bold**, with three choices, your suggestion first: "${SHARED_CHOICES.all.label}", "${SHARED_CHOICES.one.label}", "${SHARED_CHOICES.variant.label}" (as the question in your reply's \`pilot\` block). Start it by saying that part hasn't changed yet (the page shows nothing new for it until they answer), and ask about what the designer did: "only this one" for a comment or a task, "only the ones you changed" for their edits ("Not changed yet: every **FeatureCard**, or only this one?"). Their answer comes back to you as this job. You can ask once per job: when it changes some copies of several components (or several parts that repeat), ask one question naming each in **bold** ("Not changed yet: every **PlanCard** and **FeatureCard**, or only the ones you changed?"), leave all those parts until the answer, and apply it to each.`,
+    `**Look-alikes left out:** an element's "Look-alikes" line counts the elements like it that this job leaves out (other instances of its component, or the same part of other copies). The designer changed only some copies: change only those, then ask whether the others get it too. Only those: in a component, where this instance is used (what "${SHARED_CHOICES.one.label}" below says); copies written out one by one (plain HTML), this copy's own markup and classes, not a class or rule the others share; in a loop over data, this item alone. Then ask in one short sentence, the component's name (or what the copies are: the tags, the cards) in **bold**, with three choices, your suggestion first: "${SHARED_CHOICES.all.label}", "${SHARED_CHOICES.one.label}", "${SHARED_CHOICES.variant.label}" (as the question in your reply's \`pilot\` block), saying what you did: "only this one" for a comment or a task, "only the ones you changed" for their edits ("Changed only this one: every **FeatureCard** too?"). Ask it in both cases: copies that share code, and copies repeated by hand. Their answer comes back to you as this job. You can ask once per job: when it changes some copies of several components (or several parts that repeat), ask one question naming each in **bold** ("Changed only the ones you changed: every **PlanCard** and **FeatureCard** too?"), and apply the answer to each.`,
     ...Object.values(SHARED_CHOICES).map((c) => `**${c.label}**: ${c.means}`),
-    'Don\'t ask when the designer already said (in the comment or note: "only here", "every card", "as a variant"), or when nothing else uses that code: just change it.',
+    'Don\'t ask when the designer already said (in the comment or note: "only here", "every card", "as a variant"): do what they said.',
     `**Every copy in the job:** an element's "Every instance" line means the designer picked every instance of its component on the page together (with Pilot's Select similar, or one by one): they mean the component. Change the component itself, in its own file, so the change reaches wherever it's used, other pages included: not each instance where it's used, not a new variant, and don't ask. An "Every copy" line (no component: copies Pilot matched by the page's structure, plain HTML) means every one on this page only: change them here; if the only way is code other pages share too (a class in a global stylesheet, a partial or include), ask first, with the three choices above, before changing it there.`,
   ].join(" ");
 }
@@ -665,7 +672,7 @@ function targetLines(target: ElementTarget): string[] {
     // What to do, said on the element itself too: a guideline far above it was skipped (a chip in a loop, changed
     // for that one alone, without asking).
     out.push(
-      `- Look-alikes: ${target.lookAlikes} more on the page (${of}), not in this job. If the code that renders this one renders them too (a shared component, a loop), don't change it there, nor single this one out in it: leave it and ask (*Shared code, only some copies*, above)`,
+      `- Look-alikes: ${target.lookAlikes} more on the page (${of}), not in this job: change only this one, then ask whether they get it too (*Look-alikes left out*, above)`,
     );
   }
   if (target.everyCopy) {

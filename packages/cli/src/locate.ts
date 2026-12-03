@@ -846,15 +846,15 @@ export function jobLocations(job: Job, root: string): Array<{ target: ElementTar
 /**
  * Said under an element whose line is in a loop (loopAround), before its
  * snippet: a change there reaches every element the loop renders. With
- * look-alikes left out of the job, the agent asks first (the prompt's shared-code
- * guideline): an agent once gave a chip rendered by a `foreach` a special case,
- * the others left as they were, instead of asking.
+ * look-alikes left out of the job, the agent singles this one out, then asks
+ * (the prompt's look-alikes guideline): an agent once gave a chip rendered by
+ * a `foreach` a special case, the others left as they were, without asking.
  */
 function loopNote(target: ElementTarget, at: Location): string[] {
   if (!at.loop) return [];
   const where = at.loop.line === at.line ? "on this line" : `line ${at.loop.line}`;
   const ask = target.lookAlikes
-    ? `: a change here reaches the ${target.lookAlikes} more like it on the page too, which this job leaves out, so ask before changing it here (*Shared code, only some copies*)`
+    ? `: a change here reaches the ${target.lookAlikes} more like it on the page too, which this job leaves out: single this one out, then ask whether they get it too (*Look-alikes left out*)`
     : ": a change here reaches every element it renders";
   return ["", `  In a loop (\`${at.loop.text}\`, ${where})${ask}.`];
 }

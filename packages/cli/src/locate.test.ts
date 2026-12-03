@@ -260,7 +260,7 @@ describe("a loop that renders the element", () => {
     expect(loopAround(["<ul>", '  <li class="card">One</li>', '  <li class="card">Two</li>', "</ul>"], 2)).toEqual({});
   });
 
-  it("the job's section says it, and with look-alikes left out, to ask first", async () => {
+  it("the job's section says it, and with look-alikes left out, to single this one out, then ask", async () => {
     await files({
       "package.json": "{}",
       "banner.php": '<ul class="flex flex-wrap">\n  <?php foreach ($categories as $slug => $name) { ?>\n    <li><a class="inline-flex text-sm px-3 chip-link" href="#"><?= $name ?></a></li>\n  <?php } ?>\n</ul>\n',
@@ -268,7 +268,7 @@ describe("a loop that renders the element", () => {
     const chip = target({ tag: "a", classes: ["inline-flex", "text-sm", "px-3", "chip-link"], lookAlikes: 43 });
     const job = { id: "j", changeSet: { edits: [{ target: chip, changes: [] }] } } as unknown as Job;
     const section = whereSection(job, root);
-    expect(section).toContain("`main > a.btn` → `banner.php:3`:\n\n  In a loop (`<?php foreach ($categories as $slug => $name) { ?>`, line 2): a change here reaches the 43 more like it on the page too, which this job leaves out, so ask before changing it here (*Shared code, only some copies*).");
+    expect(section).toContain("`main > a.btn` → `banner.php:3`:\n\n  In a loop (`<?php foreach ($categories as $slug => $name) { ?>`, line 2): a change here reaches the 43 more like it on the page too, which this job leaves out: single this one out, then ask whether they get it too (*Look-alikes left out*).");
     const every = { id: "j", changeSet: { edits: [{ target: { ...chip, lookAlikes: undefined }, changes: [] }] } } as unknown as Job;
     expect(whereSection(every, root)).toContain("line 2): a change here reaches every element it renders.");
   });

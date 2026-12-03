@@ -36,7 +36,7 @@ describe("formatPrompt", () => {
     expect(prompt).toContain("First look at how each element's component is styled");
     expect(prompt).toContain("no new `!important` (keep the ones the project has)");
     // One question per job: several shared components with some copies changed are asked about together.
-    expect(prompt).toContain("ask one question naming each in **bold** (\"Not changed yet: every **PlanCard** and **FeatureCard**, or only the ones you changed?\")");
+    expect(prompt).toContain("ask one question naming each in **bold** (\"Changed only the ones you changed: every **PlanCard** and **FeatureCard** too?\")");
     // Said as what the designer did: a comment's or a task's element is "this one", their edits "the ones you changed".
     expect(prompt).toContain('"only this one" for a comment or a task, "only the ones you changed" for their edits');
   });
@@ -492,17 +492,21 @@ describe("formatPrompt", () => {
     expect(comment).toContain("**Every copy in the job:**");
     // The three answers, and what each asks of the code.
     expect(comment).toContain('"All of them", "Only this", "New variant"');
-    expect(comment).toContain("**Only this**: change it where this instance is used");
+    expect(comment).toContain("**Only this**: only this one keeps it, changed where this instance is used");
     expect(comment).toContain("**New variant**: add a named option to the component");
     const task = formatPrompt({ ...changeSet, edits: [], request: { kind: "responsive", target, others: [other], breakpoints: [] } });
     expect(task).toContain("make each of them work well");
     expect(task).toContain("measures the first of them");
     const breakFix = formatPrompt({ ...changeSet, edits: [], request: { kind: "break-and-fix", target, others: [other], breakpoints: [] } });
     expect(breakFix).toContain("stress-test each of them");
-    // Look-alikes the job leaves out: counted, and the agent asks rather than guess.
+    // Look-alikes the job leaves out: counted; the agent changes only this one, then always asks, plain HTML's copies too.
     const card = formatPrompt({ ...changeSet, edits: [{ ...(changeSet.edits[0] as ChangeSet["edits"][number]), target: { ...target, lookAlikes: 2 } }] });
-    expect(card).toContain("- Look-alikes: 2 more on the page (the same part of other copies), not in this job. If the code that renders this one renders them too (a shared component, a loop), don't change it there, nor single this one out in it: leave it and ask (*Shared code, only some copies*, above)");
-    expect(card).toContain("Shared code, only some copies");
+    expect(card).toContain("- Look-alikes: 2 more on the page (the same part of other copies), not in this job: change only this one, then ask whether they get it too (*Look-alikes left out*, above)");
+    expect(card).toContain("**Look-alikes left out:**");
+    expect(card).toContain("copies written out one by one (plain HTML), this copy's own markup and classes, not a class or rule the others share");
+    expect(card).toContain("Ask it in both cases: copies that share code, and copies repeated by hand.");
+    expect(card).not.toContain("when nothing else uses that code");
+    expect(card).toContain("every look-alike on this page, not other pages");
     expect(card).toContain("New variant\" (as the question in your reply's `pilot` block)");
     // Found by component (React, Vue): which component, where its code is, and whose instances the look-alikes are.
     const instances = formatPrompt({

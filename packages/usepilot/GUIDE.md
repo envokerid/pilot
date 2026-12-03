@@ -209,11 +209,11 @@ The list shows a few of each at first; type to narrow it, and it shows every mat
 
 ## When the agent asks you something
 
-When part of a job needs your decision, the agent asks in a thread instead of guessing, and does the rest. It leaves that part unchanged until you answer, and says so ("Not changed yet: …"). The most common question: you changed one card, or commented on it, and the cards share one component (or one loop in the code, on a site without components). A question about several elements gets a thread of its own. Answer with a button:
+When part of a job needs your decision, the agent asks in a thread instead of guessing. The most common question: you changed one card, or commented on it, and there are other cards like it on the page (the ones **Select similar** would add). The agent changes only yours, then asks whether the others get it too ("Changed only this one: every **card** too?"), whether they come from one component or are written out one by one. A question about several elements gets a thread of its own. Answer with a button:
 
-- **All of them** changes the component itself.
-- **Only this** changes this one instance.
-- **New variant** adds a named option to the component and uses it here.
+- **All of them** changes every one: the component itself, or, on a site without components, every copy on this page.
+- **Only this** keeps it on this one.
+- **New variant** adds a named option to the component (or a modifier class) and uses it here.
 
 Or write your own answer (only the buttons' exact words are read as "every copy" for the loaders). Selecting every instance of a component (Select similar) already says "all of them", so the agent changes the component without asking.
 

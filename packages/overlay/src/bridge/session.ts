@@ -1,5 +1,5 @@
 import type { AgentInfo, AgentQuestion, AgentRequest, AgentSetup, AgentSession, ChangeResult, ChangeSet, CommentAction, ConditionResult, CommentAttachment, CommentMessage, CommentReference, ElementTarget, FileToken, Job, JobError, JobStatus, ProjectComponent, ProjectImage, ProjectSkill, PropChange, PropSpec, WidthCheck } from "@pilot/protocol";
-import { attachmentType, requestTargets, SHARED_CHOICES } from "@pilot/protocol";
+import { attachmentType, PACKAGE_SPEC, requestTargets, SHARED_CHOICES } from "@pilot/protocol";
 import { hasCss, subjectLast, validSelector, wordsKey } from "../edits/condition.ts";
 import { checkWidths, problemLines, snapshotAt, type StyleSnapshot, widthsToCheck } from "../checks/widths.ts";
 import { auditAccessibility, type Boxes, imageFile, layoutChanges } from "../checks/a11y.ts";
@@ -1718,7 +1718,7 @@ const QUIET_DETAIL = "No sign of work for 2 minutes. Click to stop it, then send
 /** What to do when Pilot isn't running for the site. */
 const NOT_RUNNING = "Restart your dev server if Pilot starts with it, or run npx usepilot in your project's folder";
 const NOT_RUNNING_OLDER = "Run npx usepilot in your project's folder (an older Pilot is running, and can't reach this page)";
-const NOT_NAMED = "Its loader doesn't say which project this is: ask your agent to run npx usepilot@latest update, then run npx usepilot";
+const NOT_NAMED = `Its loader doesn't say which project this is: ask your agent to run npx ${PACKAGE_SPEC} update, then run npx usepilot`;
 
 /**
  * The changes on `elements` or inside them: what a comment's edits chip

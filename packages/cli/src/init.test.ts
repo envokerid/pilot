@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { DEFAULT_BRIDGE_PORT, PACKAGE_SPEC } from "@pilot/protocol";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { FoundAgent } from "./agents.ts";
 import { configFile, isSetUp, savedAgent } from "./config.ts";
@@ -206,7 +207,7 @@ describe("usepilot init", () => {
 
   it("run again: it changes nothing, and an app that loads Pilot already gets no loading step", async () => {
     await files({
-      "package.json": { name: "app", devDependencies: { vite: "^7", usepilot: "^0.5.0" } },
+      "package.json": { name: "app", devDependencies: { vite: "^7", usepilot: "github:envokerid/pilot#npm" } },
       "src/main.ts": 'if (import.meta.env.DEV) import("usepilot").then((p) => p.mountPilot({ project: "app" }));\n',
     });
     const first = recorder();
@@ -263,7 +264,51 @@ describe("usepilot init", () => {
   it("when the install fails, it's left to the agent, with the command", async () => {
     await files({ "package.json": { devDependencies: { vite: "^7" } }, "yarn.lock": "" });
     const out = await init({ detect: none, env: {}, home, cwd: dir, run: recorder(false).run });
-    expect(out).toContain("Install Pilot as a dev dependency: run `yarn add -D usepilot`");
+    expect(out).toContain(`Install Pilot as a dev dependency: run \`yarn add -D ${PACKAGE_SPEC}\``);
+  });
+
+  it("installs this fork from GitHub, in place of npm's usepilot", async () => {
+    await files({ "package.json": { devDependencies: { vite: "^7" } } });
+    const fresh = recorder();
+    expect(await init({ detect: none, env: {}, home, cwd: dir, run: fresh.run })).toContain(`Installed \`usepilot\` as a dev dependency (\`npm install -D ${PACKAGE_SPEC}\`).`);
+    expect(fresh.calls).toEqual([`npm install -D ${PACKAGE_SPEC}`]);
+    await files({ "package.json": { devDependencies: { vite: "^7", usepilot: "^0.25.0" } } });
+    const npm = recorder();
+    expect(await init({ detect: none, env: {}, home, cwd: dir, run: npm.run })).toContain("Replaced npm's `usepilot` with this fork's");
+    expect(npm.calls).toEqual([`npm install -D ${PACKAGE_SPEC}`]);
+    // Pinned to a tag of the fork: left alone.
+    await files({ "package.json": { devDependencies: { vite: "^7", usepilot: "github:envokerid/pilot#v0.25.0-tailnet" } } });
+    const pinned = recorder();
+    expect(await init({ detect: none, env: {}, home, cwd: dir, run: pinned.run })).toContain("`usepilot` was already a dependency.");
+    expect(pinned.calls).toEqual([]);
+  });
+
+  it("over a tailnet: the loader's bridge, and a development-only route forwarding to Pilot (its code for Next.js's App Router)", async () => {
+    await files({ "package.json": { name: "app", dependencies: { next: "^16" } }, "src/app/layout.tsx": "" });
+    const next = await init({ detect: none, env: {}, home, cwd: dir, install: false });
+    expect(next).toContain("**Make Pilot work over a Tailscale tailnet**");
+    expect(next).toContain('bridge: location.hostname.endsWith(".ts.net") ? "/api/pilot" : undefined,');
+    expect(next).toContain("Add this route, `src/app/api/pilot/[...path]/route.ts`");
+    expect(next).toContain(`const BRIDGE = "http://127.0.0.1:${DEFAULT_BRIDGE_PORT}";`);
+    expect(next).toContain('if (process.env.NODE_ENV !== "development") return new Response(null, { status: 404 });');
+    expect(next).toContain('request.headers.get("sec-fetch-site") !== "same-origin"');
+    // The loader passes the bridge and the route is there: done.
+    await files({
+      "src/components/pilot.tsx": 'const bridge = location.hostname.endsWith(".ts.net") ? "/api/pilot" : undefined;\nimport("usepilot").then((p) => p.mountPilot({ project: "app", bridge }));',
+      "src/app/api/pilot/[...path]/route.ts": "",
+    });
+    const done = await init({ detect: none, env: {}, home, cwd: dir, install: false });
+    expect(done).toContain("Pilot works over a tailnet (`bridge` in `src/components/pilot.tsx`).");
+    expect(done).not.toContain("**Make Pilot work over a Tailscale tailnet**");
+
+    // Another dev server: what the route does, not its code.
+    const vite = await mkdtemp(join(tmpdir(), "pilot-init-"));
+    await files({ "package.json": { devDependencies: { vite: "^7" } }, "src/main.ts": "" }, vite);
+    const other = await init({ detect: none, env: {}, home, cwd: vite, install: false });
+    expect(other).toContain(`forwarding to Pilot at \`http://127.0.0.1:${DEFAULT_BRIDGE_PORT}/<the rest of the path>\``);
+    expect(other).toContain("a 403 for any request whose `Sec-Fetch-Site` isn't `same-origin`");
+    expect(other).not.toContain("route.ts");
+    await rm(vite, { recursive: true, force: true });
   });
 
   it("Next.js: a client component in the App Router's layout, or the Pages Router's _app", async () => {

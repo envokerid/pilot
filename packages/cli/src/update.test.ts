@@ -2,7 +2,7 @@ import { existsSync, writeFileSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { BRIDGE_VERSION } from "@pilot/protocol";
+import { BRIDGE_VERSION, PACKAGE_SPEC } from "@pilot/protocol";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { init } from "./init.ts";
 import { update } from "./update.ts";
@@ -60,13 +60,13 @@ describe("usepilot update", () => {
     );
     const { calls, run } = installer();
     const out = await update({ cwd: dir, run, home });
-    expect(calls).toEqual(["npm install -D usepilot@latest"]);
+    expect(calls).toEqual([`npm install -D ${PACKAGE_SPEC}`]);
     expect(existsSync(join(home, ".claude/skills/pilot"))).toBe(false);
     expect(JSON.parse(await readFile(join(home, ".cursor/mcp.json"), "utf8")).mcpServers).toEqual({ figma: { url: "http://x" } });
     expect(out).toContain(`# Pilot updated: 0.6.0 → ${VERSION}`);
     expect(out).toContain("Pilot's old chat setup is removed (`~/.cursor/mcp.json`, `~/.claude/skills/pilot`)");
     // Pilot doesn't start with its dev server yet: init sets that up.
-    expect(out).toContain("1. Ask your agent to run `npx usepilot@latest init` in the app's folder: it sets Pilot to start with your dev server");
+    expect(out).toContain(`1. Ask your agent to run \`npx ${PACKAGE_SPEC} init\` in the app's folder: it sets Pilot to start with your dev server`);
     expect(out).toContain("2. Restart your app's dev server");
     expect(out).toContain("3. Restart `npx usepilot` in the app's folder, if you run it");
     expect(out).not.toContain("other projects");
@@ -77,7 +77,7 @@ describe("usepilot update", () => {
     const out = await update({ cwd: dir, run: installer().run, home });
     expect(out).toContain("1. Restart your app's dev server");
     expect(out).not.toContain("npx usepilot` in the app's folder");
-    expect(out).not.toContain("npx usepilot@latest init");
+    expect(out).not.toContain(`npx ${PACKAGE_SPEC} init`);
   });
 
   it("reads the old bridge from a bundle in several files (the shared code in a chunk)", async () => {
@@ -113,19 +113,19 @@ describe("usepilot update", () => {
     await files({ ...app("0.6.0"), "pnpm-lock.yaml": "" });
     const out = await update({ cwd: dir, run: installer(false).run, home });
     expect(out).toContain("# Pilot: not updated");
-    expect(out).toContain("pnpm add -D usepilot@latest");
+    expect(out).toContain(`pnpm add -D ${PACKAGE_SPEC}`);
   });
 
   it("no Pilot here: points to init", async () => {
     await files({ "package.json": { devDependencies: { vite: "^7" } } });
-    expect(await update({ cwd: dir, run: installer().run, home })).toContain("npx usepilot@latest init");
+    expect(await update({ cwd: dir, run: installer().run, home })).toContain(`npx ${PACKAGE_SPEC} init`);
   });
 
-  it("init on a project with an older Pilot leaves its version alone, and says update updates it", async () => {
-    await files(app("0.6.0"));
+  it("init on a project with an older Pilot from this fork leaves its version alone, and says update updates it", async () => {
+    await files({ ...app("0.6.0"), "package.json": { devDependencies: { usepilot: "github:envokerid/pilot#npm", vite: "^7" } } });
     const { calls, run } = installer();
     const out = await init({ detect: async () => [], env: {}, home, cwd: dir, run });
     expect(calls).toEqual([]);
-    expect(out).toContain(`Pilot 0.6.0 is installed here, and ${VERSION} is out: \`npx usepilot@latest update\``);
+    expect(out).toContain(`Pilot 0.6.0 is installed here, and ${VERSION} is out: \`npx ${PACKAGE_SPEC} update\``);
   });
 });

@@ -3,4 +3,4 @@ export { ATTACHMENT_ACCEPT, ATTACHMENT_ID, ATTACHMENT_TYPES, attachmentKind, att
 export { describeStates, describeWidths, editGuidelines, formatPrompt, formatWidthCheck, SHARED_CHOICES, sharedChoiceMeaning } from "./format.ts";
 export type { PromptOptions } from "./format.ts";
 export type { AgentInfo, AgentQuestion, AgentSetup, ChangeResult, ConditionResult, Job, JobError, JobStatus, OpenPage, FileToken, PageEvent, ProjectComponent, ProjectImage, ProjectSkill, WidthCheck, WidthReport } from "./bridge.ts";
-export { BRIDGE_VERSION, DEFAULT_BRIDGE_PORT, isLocalHost, SKILL_NAME, MAX_CHOICES, MAX_PROPS, allowOf, conditionResultsOf, jobErrorOf, originKey, originOf, projectNameOf, propsOf, questionOf, sameOrigin, sessionOf, setupOf } from "./bridge.ts";
+export { BRIDGE_VERSION, DEFAULT_BRIDGE_PORT, FORK_REPO, PACKAGE_SPEC, isLocalHost, SKILL_NAME, MAX_CHOICES, MAX_PROPS, allowOf, conditionResultsOf, jobErrorOf, originKey, originOf, projectNameOf, propsOf, questionOf, sameOrigin, sessionOf, setupOf } from "./bridge.ts";

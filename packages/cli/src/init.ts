@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
+import { DEFAULT_BRIDGE_PORT, FORK_REPO, PACKAGE_SPEC } from "@pilot/protocol";
 import { AGENTS as AGENT_CLIS, type AgentKind, agentFromEnv, detectAgents, type FoundAgent, installCommand, isAgentKind } from "./agents.ts";
 import { configFile, markSetUp, projectName, saveAgent } from "./config.ts";
 import { removeOldSetup } from "./legacy.ts";
@@ -10,9 +11,11 @@ import { relPath } from "./paths.ts";
 
 /**
  * `usepilot init`: sets Pilot up in a project. The user pastes one prompt
- * into their agent ("run `npx usepilot@latest init` and follow what it
- * prints"); this does the mechanical part and prints the rest for the agent:
- * - installs `usepilot` as a dev dependency, with the project's package manager;
+ * into their agent ("run `npx usepilot@github:envokerid/pilot#npm init` and
+ * follow what it prints"); this does the mechanical part and prints the rest
+ * for the agent:
+ * - installs this fork's `usepilot` (PACKAGE_SPEC) as a dev dependency, with
+ *   the project's package manager, in place of npm's if the project has it;
  * - checks the agents' command-line tools Pilot runs for each job (run.ts):
  *   the agent whose chat runs it (told from its environment) is saved for
  *   the project, and the agent installs its tool when it's missing, after
@@ -22,7 +25,9 @@ import { relPath } from "./paths.ts";
  * - detects the framework and prints where and how to load Pilot in the
  *   app, in development only, and how to start it with the app's dev server
  *   (the Vite plugin, withPilot, or `usepilot dev`), so there's no `npx
- *   usepilot` to run: the agent writes it, in the project's way.
+ *   usepilot` to run: the agent writes it, in the project's way;
+ * - prints how the page reaches Pilot over a Tailscale tailnet, through the
+ *   dev server (tailnetStep).
  * Run again, it changes nothing that's already there.
  */
 
@@ -77,7 +82,7 @@ export function installedVersion(cwd: string, root: string): string | null {
 }
 
 /** The command that adds `spec` as a dev dependency with `pm`. */
-export function installArgs(pm: "npm" | "pnpm" | "yarn" | "bun", spec = "usepilot"): string[] {
+export function installArgs(pm: "npm" | "pnpm" | "yarn" | "bun", spec = PACKAGE_SPEC): string[] {
   return pm === "npm" ? ["install", "-D", spec] : pm === "bun" ? ["add", "-d", spec] : ["add", "-D", spec];
 }
 
@@ -178,7 +183,7 @@ export async function init(options: InitOptions = {}): Promise<string> {
   if (!existsSync(pkgFile)) {
     return `# Pilot: not set up
 
-There's no package.json in ${cwd}. Run \`npx usepilot@latest init\` again in the app's folder: the one with the package.json of the web app the user works on.
+There's no package.json in ${cwd}. Run \`npx ${PACKAGE_SPEC} init\` again in the app's folder: the one with the package.json of the web app the user works on.
 `;
   }
   const pkg = readJson<PackageJson>(pkgFile) ?? {};
@@ -191,7 +196,7 @@ There's no package.json in ${cwd}. Run \`npx usepilot@latest init\` again in the
     const apps = workspaceApps(cwd);
     return `# Pilot: not set up yet
 
-${cwd} is a monorepo's root, not an app. Run \`npx usepilot@latest init\` again in the folder of the web app the user works on${
+${cwd} is a monorepo's root, not an app. Run \`npx ${PACKAGE_SPEC} init\` again in the folder of the web app the user works on${
       apps.length ? `, one of:\n\n${apps.map((a) => `- ${a}`).join("\n")}` : "."
     }
 `;
@@ -200,19 +205,20 @@ ${cwd} is a monorepo's root, not an app. Run \`npx usepilot@latest init\` again 
   const done: string[] = [];
   const todo: string[] = [];
 
-  // 1. The package.
+  // 1. The package: this fork's, from GitHub. npm's `usepilot`, when the project has it, is replaced by it.
   const pm = packageManager(cwd, root);
   const args = installArgs(pm);
   const install = `${pm} ${args.join(" ")}`;
-  const installed = deps.usepilot ? installedVersion(cwd, root) : null;
+  const fork = !!deps.usepilot?.includes(FORK_REPO);
+  const installed = fork ? installedVersion(cwd, root) : null;
   // Already there: init leaves its version alone (updating is `update`'s job), and says when it's older.
-  if (deps.usepilot && installed && olderThan(installed, VERSION))
+  if (fork && installed && olderThan(installed, VERSION))
     todo.push(
-      `**Tell the user** Pilot ${installed} is installed here, and ${VERSION} is out: \`npx usepilot@latest update\` updates it (run it now if they ask).`,
+      `**Tell the user** Pilot ${installed} is installed here, and ${VERSION} is out: \`npx ${PACKAGE_SPEC} update\` updates it (run it now if they ask).`,
     );
-  if (deps.usepilot) done.push("`usepilot` was already a dependency.");
+  if (fork) done.push("`usepilot` was already a dependency.");
   else if (options.install !== false && run(pm, args, cwd))
-    done.push(`Installed \`usepilot\` as a dev dependency (\`${install}\`).`);
+    done.push(deps.usepilot ? `Replaced npm's \`usepilot\` with this fork's (\`${install}\`).` : `Installed \`usepilot\` as a dev dependency (\`${install}\`).`);
   else todo.push(`Install Pilot as a dev dependency: run \`${install}\` in ${cwd}.`);
 
   // 2. The agent Pilot runs for each job: its command-line tool, installed and signed in.
@@ -246,6 +252,11 @@ ${cwd} is a monorepo's root, not an app. Run \`npx usepilot@latest init\` again 
   const devServer = devServerStep(framework, cwd, pkg);
   if (devServer.done) done.push(devServer.done);
   if (devServer.todo) todo.push(devServer.todo);
+
+  // 6. Pilot over a Tailscale tailnet: the page reaches it through the dev server.
+  const tailnet = tailnetStep(framework, cwd);
+  if (tailnet.done) done.push(tailnet.done);
+  if (tailnet.todo) todo.push(tailnet.todo);
 
   todo.push(
     devServer.done || devServer.todo
@@ -603,6 +614,77 @@ export function namingStep(file: string, cwd: string): string | null {
   const text = readText(file);
   if (new RegExp(`project:\\s*["'\`]${name.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")}["'\`]`).test(text)) return null;
   return `**Name this project in Pilot's loader** (\`${relPath(cwd, file)}\`): \`npx usepilot\` runs only for pages that say which project they are. Replace \`import("usepilot/auto")\` with \`${loaderCall(name)}\` (keep its development-only check), or set \`project: ${JSON.stringify(name)}\` where it calls \`mountPilot\`.`;
+}
+
+/** Where a page opened over a tailnet reaches Pilot: a route on the app's dev server, the loader's `bridge`. */
+const TAILNET_BRIDGE = "/api/pilot";
+
+/**
+ * Pilot over a Tailscale tailnet: the app opened from another device at its
+ * `*.ts.net` address (`tailscale serve`). That device can't reach the bridge
+ * on this machine's 127.0.0.1, so the page goes through the dev server: the
+ * loader's `bridge` on tailnet addresses, and a development-only route that
+ * forwards to the bridge as the dev server's local origin (Pilot runs the
+ * agent for local pages only, run.ts). The route takes same-origin requests
+ * only, so no other site sends jobs through it. Its code for Next.js's App
+ * Router; for other dev servers, what it does. `done` when the loader passes
+ * the bridge (and, in the App Router, the route is there).
+ */
+export function tailnetStep(framework: Framework, cwd: string): { done?: string; todo?: string } {
+  const code = (lang: string, text: string) => `\n\n   \`\`\`${lang}\n${text.replace(/^(?=.)/gm, "   ")}\n   \`\`\``;
+  const appDir =
+    framework.kind === "next-app" ? (framework.file ? dirname(framework.file) : ["src/app", "app"].map((d) => join(cwd, d)).find((d) => existsSync(d))) : undefined;
+  const routeDir = appDir && join(appDir, "api", "pilot", "[...path]");
+  const passes = !!framework.loads && readText(framework.loads).includes(TAILNET_BRIDGE);
+  if (passes && (!routeDir || ["route.ts", "route.js"].some((f) => existsSync(join(routeDir, f)))))
+    return { done: `Pilot works over a tailnet (\`bridge\` in \`${relPath(cwd, framework.loads as string)}\`).` };
+
+  const bridge = `Where the app calls \`mountPilot\`, add \`bridge\` beside \`project\` (keep the development-only check):${code("ts", `bridge: location.hostname.endsWith(".ts.net") ? "${TAILNET_BRIDGE}" : undefined,`)}`;
+  const route = routeDir
+    ? `Add this route, \`${relPath(cwd, join(routeDir, "route.ts"))}\` (\`route.js\`, without the types, in a JavaScript app):${code("ts", nextRoute())}\n\n   On Next.js 14 or older, \`params\` isn't a promise: \`{ params }: { params: { path: string[] } }\`.`
+    : `In the dev server (its config, a middleware, or a development-only route), serve \`${TAILNET_BRIDGE}/*\` in development only (never in a build or on a server), forwarding to Pilot at \`http://127.0.0.1:${DEFAULT_BRIDGE_PORT}/<the rest of the path>\`:
+   - the request's method, query, body and \`content-type\`, with \`Origin\` set to the dev server's local address (\`http://localhost:<its port>\`): Pilot runs the agent for local pages only;
+   - a 403 for any request whose \`Sec-Fetch-Site\` isn't \`same-origin\`, so no other site sends jobs through it;
+   - the response streamed back as it comes, with its \`content-type\` and \`cache-control\` (\`/events\` is a stream of server-sent events).`;
+  return {
+    todo: `**Make Pilot work over a Tailscale tailnet** (the app opened from another device at its \`*.ts.net\` address): that device can't reach Pilot on this machine's 127.0.0.1, so the page goes through the dev server.\n\n   a. ${bridge}\n\n   b. ${route}`,
+  };
+}
+
+/** The App Router's route that forwards to the bridge (tailnetStep). */
+function nextRoute(): string {
+  return `// Development only: a page opened over a Tailscale tailnet (*.ts.net) can't reach Pilot on this machine's
+// 127.0.0.1, so Pilot's loader points it here (its \`bridge\`). Pilot runs the agent for local pages only, so
+// requests go on as this dev server's local origin.
+const BRIDGE = "http://127.0.0.1:${DEFAULT_BRIDGE_PORT}"; // Pilot's bridge: its port changes with Pilot's bridge version
+
+async function forward(request: Request, { params }: { params: Promise<{ path: string[] }> }) {
+  if (process.env.NODE_ENV !== "development") return new Response(null, { status: 404 });
+  // Only this app's own pages: another site mustn't send jobs through here.
+  if (request.headers.get("sec-fetch-site") !== "same-origin") return new Response(null, { status: 403 });
+
+  const { path } = await params;
+  const headers = new Headers({ origin: \`http://localhost:\${process.env.PORT}\` });
+  const type = request.headers.get("content-type");
+  if (type) headers.set("content-type", type);
+  const upstream = await fetch(\`\${BRIDGE}/\${path.map(encodeURIComponent).join("/")}\${new URL(request.url).search}\`, {
+    method: request.method,
+    headers,
+    body: request.method === "POST" ? await request.arrayBuffer() : undefined,
+    signal: request.signal,
+  }).catch(() => null);
+  if (!upstream) return new Response(null, { status: 502 });
+
+  // The events stream passes through as it comes.
+  const out = new Headers();
+  for (const name of ["content-type", "cache-control"]) {
+    const value = upstream.headers.get(name);
+    if (value) out.set(name, value);
+  }
+  return new Response(upstream.body, { status: upstream.status, headers: out });
+}
+
+export { forward as GET, forward as POST };`;
 }
 
 // ── Files ────────────────────────────────────────────────────────────────

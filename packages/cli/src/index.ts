@@ -7,6 +7,7 @@
  */
 import { spawn } from "node:child_process";
 import { createInterface } from "node:readline/promises";
+import { PACKAGE_SPEC } from "@pilot/protocol";
 import { type AgentKind, AGENTS, isAgentKind } from "./agents.ts";
 import guide from "../../usepilot/GUIDE.md";
 import { startWithDevServer } from "./dev.ts";
@@ -46,7 +47,7 @@ Usage: npx usepilot [command]
  * (`usepilot mcp`, set up before 0.14): Pilot runs the agent itself now.
  */
 const MCP_GONE = `Pilot no longer runs inside your agent's chat: it runs your agent itself.
-Run \`npx usepilot@latest update\` in your app's folder (it removes this old setup), then \`npx usepilot\` there, beside the dev server.
+Run \`npx ${PACKAGE_SPEC} update\` in your app's folder (it removes this old setup), then \`npx usepilot\` there, beside the dev server.
 `;
 
 const [command = "run"] = process.argv.slice(2).filter((a, i, all) => !a.startsWith("--") && !all[i - 1]?.match(/^--(agent|url)$/));

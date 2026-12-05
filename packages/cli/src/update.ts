@@ -2,15 +2,17 @@ import { spawnSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
-import { BRIDGE_VERSION } from "@pilot/protocol";
+import { BRIDGE_VERSION, PACKAGE_SPEC } from "@pilot/protocol";
 import { detectFramework, devServerStep, installArgs, installedVersion, namingStep, packageManager, projectRoot } from "./init.ts";
 import { removeOldSetup } from "./legacy.ts";
 import { olderThan, VERSION } from "./version.ts";
 
 /**
- * `npx usepilot@latest update`: brings Pilot up to date in a project that
- * has it. What `init` set up stays; what changes with a version is updated:
- * - the `usepilot` package, to the latest, with the project's package manager;
+ * `npx usepilot@github:envokerid/pilot#npm update`: brings Pilot up to date
+ * in a project that has it. What `init` set up stays; what changes with a
+ * version is updated:
+ * - the `usepilot` package, to this fork's latest (PACKAGE_SPEC, in place of
+ *   npm's if the project has that), with the project's package manager;
  * - Pilot's old setup (its MCP server and `/pilot` skill, from before agent
  *   runs) removed, wherever it is (legacy.ts).
  *
@@ -47,7 +49,7 @@ export async function update(options: UpdateOptions = {}): Promise<string> {
   if (!pkg || !deps.usepilot) {
     return `# Pilot isn't installed here
 
-Run this in your app's folder, the one where Pilot was set up. To set Pilot up in this one, run \`npx usepilot@latest init\` instead.
+Run this in your app's folder, the one where Pilot was set up. To set Pilot up in this one, run \`npx ${PACKAGE_SPEC} init\` instead.
 `;
   }
 
@@ -57,7 +59,7 @@ Run this in your app's folder, the one where Pilot was set up. To set Pilot up i
 
   // 1. The package.
   const pm = packageManager(cwd, root);
-  const args = installArgs(pm, "usepilot@latest");
+  const args = installArgs(pm, PACKAGE_SPEC);
   const installed = run(pm, args, cwd);
   const after = installed ? (installedVersion(cwd, root) ?? VERSION) : before;
 
@@ -67,7 +69,7 @@ Run this in your app's folder, the one where Pilot was set up. To set Pilot up i
   if (!installed) {
     return `# Pilot: not updated
 
-Installing the latest Pilot didn't work (the output is above). Run this in ${cwd}, then \`npx usepilot@latest update\` again:
+Installing the latest Pilot didn't work (the output is above). Run this in ${cwd}, then \`npx ${PACKAGE_SPEC} update\` again:
 
 \`\`\`
 ${pm} ${args.join(" ")}
@@ -89,13 +91,13 @@ ${pm} ${args.join(" ")}
     ...(devServer.todo ? ["sets Pilot to start with your dev server, so there's no `npx usepilot` to run"] : []),
   ];
   const steps = [
-    ...(initFor.length ? [`Ask your agent to run \`npx usepilot@latest init\` in the app's folder: it ${initFor.join(", and ")}.`] : []),
+    ...(initFor.length ? [`Ask your agent to run \`npx ${PACKAGE_SPEC} init\` in the app's folder: it ${initFor.join(", and ")}.`] : []),
     "Restart your app's dev server, so the page loads the new Pilot.",
     ...(devServer.done ? [] : ["Restart `npx usepilot` in the app's folder, if you run it (Ctrl+C, then run it again), so Pilot runs the new version."]),
   ];
   if (oldBridge !== null && oldBridge !== BRIDGE_VERSION) {
     steps.push(
-      "Update Pilot in your other projects too (`npx usepilot@latest update` in each): this version can't share its connection with older ones.",
+      `Update Pilot in your other projects too (\`npx ${PACKAGE_SPEC} update\` in each): this version can't share its connection with older ones.`,
     );
   }
   const headline = bumped ? `# Pilot updated: ${before} → ${after}` : `# Pilot is up to date (${after ?? VERSION})`;

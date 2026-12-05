@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { basename } from "node:path";
 import type { AgentInfo, AgentSession, AgentSetup, Job, JobError, PromptOptions } from "@pilot/protocol";
-import { DEFAULT_BRIDGE_PORT, conditionResultsOf, isLocalHost, originKey, originOf, propsOf, questionOf, requestTargets, sessionOf } from "@pilot/protocol";
+import { DEFAULT_BRIDGE_PORT, PACKAGE_SPEC, conditionResultsOf, isLocalHost, originKey, originOf, propsOf, questionOf, requestTargets, sessionOf } from "@pilot/protocol";
 import { AGENTS, type AgentCli, type AgentKind, detectAgents, exec, type FoundAgent, installCommand, missingFlags, NOTHING_PRINTED, type Refused, refusedNote, refusedOf, type RunOutput } from "./agents.ts";
 import { Bridge } from "./agent.ts";
 import { attachmentBlocks, attachmentsDir, newAttachments } from "./attachments.ts";
@@ -409,7 +409,7 @@ async function pickSite(bridge: Bridge, options: RunnerOptions, out: (line: stri
       else
         say(
           page.origin,
-          `Pilot is open on ${page.origin}, but its loader doesn't say which project it is (set up before 0.15). If it's this one, ask your agent to run npx usepilot@latest update here, or start with npx usepilot --url ${page.origin}.`,
+          `Pilot is open on ${page.origin}, but its loader doesn't say which project it is (set up before 0.15). If it's this one, ask your agent to run npx ${PACKAGE_SPEC} update here, or start with npx usepilot --url ${page.origin}.`,
         );
     }
     say("none", `Waiting for a page of ${name}: open your app in the browser (with its dev server running).`);

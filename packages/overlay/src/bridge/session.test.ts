@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { BRIDGE_VERSION, type Job, type PageEvent } from "@pilot/protocol";
+import { BRIDGE_VERSION, type Job, PACKAGE_SPEC, type PageEvent } from "@pilot/protocol";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { findTarget, uniqueSelector } from "../dom/target.ts";
 import { EditHistory } from "../edits/history.ts";
@@ -1064,7 +1064,7 @@ describe("PilotSession", () => {
     expect(s.stuck).toBeNull(); // not yet: it may be restarting
     await vi.advanceTimersByTimeAsync(5_000);
     // A page whose loader doesn't name its project: what to do about that.
-    expect(s.stuck).toMatchObject({ kind: "no-agent", title: "Pilot isn't running for this site", detail: "Its loader doesn't say which project this is: ask your agent to run npx usepilot@latest update, then run npx usepilot", jobs: [sent.id] });
+    expect(s.stuck).toMatchObject({ kind: "no-agent", title: "Pilot isn't running for this site", detail: `Its loader doesn't say which project this is: ask your agent to run npx ${PACKAGE_SPEC} update, then run npx usepilot`, jobs: [sent.id] });
     expect(s.isStuck(s.jobs[0] as never)).toBe(true);
     // The hub is gone.
     hub().readyState = 2;

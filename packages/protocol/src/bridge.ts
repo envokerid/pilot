@@ -24,6 +24,14 @@ export const BRIDGE_VERSION = 10;
 export const DEFAULT_BRIDGE_PORT = 4747 + BRIDGE_VERSION;
 
 /**
+ * This fork's repository, and its package as installed from there (the `npm`
+ * branch holds the built package): what `init` and `update` install, and
+ * what Pilot's messages say to run, in place of npm's `usepilot@latest`.
+ */
+export const FORK_REPO = "envokerid/pilot";
+export const PACKAGE_SPEC = `usepilot@github:${FORK_REPO}#npm`;
+
+/**
  * - queued: sent by the designer, waiting for an agent;
  * - working: an agent took it;
  * - done: the agent reported it applied (`pilot_done`);

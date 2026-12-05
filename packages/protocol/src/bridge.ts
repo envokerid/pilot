@@ -459,8 +459,9 @@ export function originOf(url: string): string | null {
  * Whether `hostname` is a development address, never a server's: this
  * machine (localhost, *.localhost, 127.x, ::1, 0.0.0.0), a local name
  * (*.local, *.test, *.internal, *.lan, *.home.arpa, or one with no dot,
- * like MAMP's `nucleo`), or a private network (10.x, 172.16–31.x, 192.168.x,
- * 169.254.x, IPv6 fc00::/7 and fe80::/10, a phone on the Wi-Fi). Pilot only
+ * like MAMP's `nucleo`), a Tailscale tailnet name (*.ts.net), or a private
+ * network (10.x, 172.16–31.x, 192.168.x, 169.254.x, IPv6 fc00::/7 and
+ * fe80::/10, a phone on the Wi-Fi). Pilot only
  * runs on these (mountPilot), and `npx usepilot` only takes a site from these
  * without being told (`--url`): it must never run in production.
  */
@@ -468,7 +469,7 @@ export function isLocalHost(hostname: string): boolean {
   const h = hostname.toLowerCase().replace(/^\[|\]$/g, "").replace(/\.$/, "");
   if (!h) return false;
   if (h === "localhost" || h === "0.0.0.0" || h === "::1" || h === "::") return true;
-  if (/\.(localhost|local|test|internal|lan|home\.arpa)$/.test(h)) return true;
+  if (/\.(localhost|local|test|internal|lan|home\.arpa|ts\.net)$/.test(h)) return true;
   const v4 = /^(\d{1,3})\.(\d{1,3})\.\d{1,3}\.\d{1,3}$/.exec(h);
   if (v4) {
     const [a, b] = [Number(v4[1]), Number(v4[2])];

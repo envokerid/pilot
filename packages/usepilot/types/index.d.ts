@@ -30,6 +30,14 @@ export interface PilotOptions {
    * had a click or a key.
    */
   sounds?: boolean;
+  /**
+   * Where Pilot reaches the agents: the bridge's URL (the hub, in `npx
+   * usepilot`, which runs the agent). Default `http://127.0.0.1:` + the
+   * bridge's port for this version. A page opened from another device (over
+   * a tailnet) can't reach this machine's 127.0.0.1: give it a route on the
+   * dev server that forwards to the bridge. `false` turns it off.
+   */
+  bridge?: string | false;
 }
 
 export interface PilotInstance {

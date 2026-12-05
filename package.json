@@ -1,0 +1,52 @@
+{
+  "name": "usepilot",
+  "version": "0.25.0",
+  "license": "FSL-1.1-MIT",
+  "description": "Pilot: take the controls from your coding agent. A control surface for coding agents, with checked results: edit, comment on and ask for tasks on your running app, and Pilot checks what the agent changed on the page.",
+  "keywords": [
+    "design",
+    "overlay",
+    "css",
+    "tailwind",
+    "agent",
+    "claude-code",
+    "codex",
+    "cursor",
+    "devtools"
+  ],
+  "type": "module",
+  "bin": {
+    "usepilot": "./cli/index.js"
+  },
+  "main": "./dist/pilot.js",
+  "types": "./types/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./types/index.d.ts",
+      "default": "./dist/pilot.js"
+    },
+    "./auto": {
+      "types": "./types/auto.d.ts",
+      "default": "./dist/pilot-auto.js"
+    },
+    "./vite": {
+      "types": "./types/vite.d.ts",
+      "default": "./cli/vite.js"
+    },
+    "./next": {
+      "types": "./types/next.d.ts",
+      "default": "./cli/next.js"
+    }
+  },
+  "sideEffects": [
+    "./dist/pilot-auto.js"
+  ],
+  "files": [
+    "dist",
+    "cli",
+    "types",
+    "README.md",
+    "GUIDE.md",
+    "LICENSE.md"
+  ]
+}

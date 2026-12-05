@@ -1,7 +1,7 @@
 import { createRequire as __pilotRequire } from "node:module"; const require = __pilotRequire(import.meta.url);
 import {
   startWithDevServer
-} from "./chunk-QDEXRAID.js";
+} from "./chunk-22TTMVFU.js";
 
 // src/next.ts
 var DEV_PHASE = "phase-development-server";

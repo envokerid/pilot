@@ -1,327 +1,123 @@
 import { createRequire as __pilotRequire } from "node:module"; const require = __pilotRequire(import.meta.url);
 
-// src/agents.ts
-import { spawn, spawnSync } from "child_process";
-import { statSync } from "fs";
-import { homedir } from "os";
-import { delimiter, join } from "path";
-var AGENT_KINDS = ["claude", "codex", "cursor"];
-var NOTHING_PRINTED = "The agent printed nothing.";
-function refusedOf(value) {
-  if (!Array.isArray(value)) return [];
-  return value.flatMap((v) => {
-    const r = v;
-    const text = (k) => typeof r?.[k] === "string" && r[k].trim() ? r[k].trim().slice(0, 200) : null;
-    const mcp = text("mcp");
-    const command = text("command");
-    const web = text("web");
-    const tool = text("tool");
-    return mcp ? [{ mcp }] : command ? [{ command }] : web ? [{ web }] : tool ? [{ tool }] : [];
-  });
-}
-function denialOf(d) {
-  if (typeof d?.tool_name !== "string") return [];
-  const input = d.tool_input && typeof d.tool_input === "object" ? d.tool_input : {};
-  const mcp = /^mcp__(.+?)__/.exec(d.tool_name);
-  if (mcp?.[1]) return [{ mcp: mcp[1] }];
-  if (d.tool_name === "Bash" && typeof input.command === "string" && input.command.trim()) return [{ command: input.command.trim() }];
-  const host = typeof input.url === "string" ? /^https?:\/\/([^/:]+)/.exec(input.url)?.[1] : void 0;
-  if (d.tool_name === "WebFetch" && host) return [{ web: host }];
-  return [{ tool: d.tool_name }];
-}
-function parseStream(stdout) {
-  let session;
-  let reply;
-  let error;
-  let refused;
-  for (const line of stdout.split("\n")) {
-    const event = jsonLine(line);
-    if (!event) continue;
-    if (typeof event.session_id === "string") session = event.session_id;
-    if (event.type === "assistant") {
-      const text = textOf(event.message);
-      if (text.trim()) reply = text.trim();
-    }
-    if (event.type === "result") {
-      if (event.is_error) error = String(event.result ?? event.error ?? "The agent stopped with an error.");
-      else if (!reply && typeof event.result === "string" && event.result.trim()) reply = event.result.trim();
-      if (Array.isArray(event.permission_denials)) refused = event.permission_denials.flatMap(denialOf);
-    }
+// ../protocol/src/bridge.ts
+var BRIDGE_VERSION = 10;
+var DEFAULT_BRIDGE_PORT = 4747 + BRIDGE_VERSION;
+var FORK_REPO = "envokerid/pilot";
+var PACKAGE_SPEC = `usepilot@github:${FORK_REPO}#npm`;
+var SKILL_NAME = /^[A-Za-z0-9][\w.:-]{0,63}$/;
+var MAX_CHOICES = 4;
+function conditionResultsOf(value) {
+  if (!Array.isArray(value)) return void 0;
+  const text = (v, max) => typeof v === "string" && v.trim() && !/[{}<>]/.test(v) ? v.trim().slice(0, max) : void 0;
+  const out = [];
+  for (const item of value.slice(0, 50)) {
+    const c = item;
+    const element = Number.isInteger(c?.element) && c?.element >= 1 && c?.element <= 1e3 ? c?.element : void 0;
+    const words = text(c?.words, 300);
+    if (!element || !words) continue;
+    const selector = text(c?.selector, 300);
+    const result = {
+      element,
+      words,
+      ...text(c?.label, 40) ? { label: text(c?.label, 40) } : {},
+      ...selector?.includes("&") ? { selector } : {},
+      ...text(c?.media, 200) ? { media: text(c?.media, 200) } : {},
+      ...text(c?.container, 200) ? { container: text(c?.container, 200) } : {}
+    };
+    if (result.label || result.selector || result.media || result.container) out.push(result);
   }
-  if (!session && !reply && !error) error = lastLines(stdout) || NOTHING_PRINTED;
-  return { session, reply, error, ...refused?.length ? { refused } : {} };
+  return out.length ? out : void 0;
 }
-function parseCodex(stdout) {
-  let session;
-  let reply;
-  let error;
-  for (const line of stdout.split("\n")) {
-    const event = jsonLine(line);
-    if (!event) continue;
-    if (event.type === "thread.started" && typeof event.thread_id === "string") session = event.thread_id;
-    const item = event.item;
-    if (event.type === "item.completed" && item?.type === "agent_message" && item.text?.trim()) reply = item.text.trim();
-    if (event.type === "error" || event.type === "turn.failed") {
-      const e = event.error;
-      error = String(event.message ?? e?.message ?? "The agent stopped with an error.");
-    }
-  }
-  if (!session && !reply && !error) error = lastLines(stdout) || NOTHING_PRINTED;
-  return { session, reply, error };
+function questionOf(value) {
+  const q = value;
+  if (typeof q?.text !== "string" || !q.text.trim()) return void 0;
+  const choices = (Array.isArray(q.choices) ? q.choices : []).filter((c) => typeof c === "string").map((c) => c.trim().slice(0, 60)).filter(Boolean).slice(0, MAX_CHOICES);
+  const element = Number.isInteger(q.element) && q.element >= 1 && q.element <= 1e3 ? q.element : void 0;
+  return { text: q.text.trim().slice(0, 500), ...choices.length ? { choices } : {}, ...element ? { element } : {} };
 }
-function refusedNote(cli, refused) {
-  const servers = /* @__PURE__ */ new Set();
-  const sites = /* @__PURE__ */ new Set();
-  const programs = /* @__PURE__ */ new Set();
-  const files = /* @__PURE__ */ new Set();
-  for (const r of refused ?? []) {
-    if ("mcp" in r) servers.add(r.mcp);
-    else if ("web" in r) sites.add(r.web);
-    else if ("command" in r) programs.add(program(r.command));
-    else files.add(FILE_TOOLS[r.tool] ?? `using ${r.tool}`);
-  }
-  const allowable = [
-    ...[...servers].map((m) => ({ ask: `the ${m} MCP server`, said: `the \`${m}\` MCP server` })),
-    ...[...sites].map((w) => ({ ask: `fetching ${w}`, said: `fetching \`${w}\`` }))
-  ];
-  const said = [...allowable.map((a) => a.said), ...programs.size ? [`running ${list([...programs].map((p) => `\`${p}\``))}`] : [], ...files];
-  if (!said.length) return null;
-  const head = `**Not allowed in this run** (${cli.label} can't ask you here, as in its chat): ${list(said)}.`;
-  if (!allowable.length) return { note: head };
-  const them = allowable.length > 1 ? "them" : "it";
+function sessionOf(value) {
+  const s = value;
+  if (typeof s?.agent !== "string" || !/^[a-z]{1,20}$/.test(s.agent)) return void 0;
+  if (typeof s.id !== "string" || !/^[A-Za-z0-9][A-Za-z0-9-]{7,99}$/.test(s.id)) return void 0;
+  return { agent: s.agent, id: s.id };
+}
+function allowOf(value) {
+  if (typeof value !== "string") return void 0;
+  const text = value.replace(/\s+/g, " ").trim();
+  return text ? text.slice(0, 500) : void 0;
+}
+function jobErrorOf(value) {
+  const e = value;
+  if (typeof e?.title !== "string" || !e.title.trim()) return void 0;
+  return { title: e.title.trim().slice(0, 200), detail: typeof e.detail === "string" ? e.detail.trim().slice(0, 1e3) : "" };
+}
+var SETUP_STATES = ["not-installed", "not-signed-in", "signing-in"];
+function setupOf(value) {
+  const s = value;
+  if (!s || !SETUP_STATES.includes(s.state) || typeof s.command !== "string") return void 0;
+  const text = (v, max) => typeof v === "string" && v.trim() ? v.trim().slice(0, max) : void 0;
+  const agent = text(s.agent, 60);
+  const url = text(s.url, 2e3);
+  const error = text(s.error, 500);
   return {
-    note: `${head} To allow ${allowable.length > 1 ? "the MCP servers and sites" : servers.size ? "the MCP server" : "the site"}, copy the instructions for ${cli.label}.`,
-    allow: `Allow ${list(allowable.map((a) => a.ask))} in this project's ${cli.label} settings (${cli.projectSettings}), so Pilot's runs here can use ${them}.`
+    state: s.state,
+    command: s.command.trim().slice(0, 500),
+    ...agent ? { agent } : {},
+    ...s.canSignIn === true ? { canSignIn: true } : {},
+    ...url && /^https:\/\/[^\s"'<>]+$/.test(url) ? { url } : {},
+    ...error ? { error } : {}
   };
 }
-var FILE_TOOLS = {
-  Write: "writing files outside the project",
-  Edit: "editing files outside the project",
-  MultiEdit: "editing files outside the project",
-  NotebookEdit: "editing files outside the project",
-  Read: "reading files outside the project"
-};
-function list(items) {
-  return items.length < 2 ? items[0] ?? "" : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`;
-}
-function program(command) {
-  const words = command.trim().split(/\s+/);
-  const first = words.find((w) => !/^[A-Za-z_]\w*=/.test(w)) ?? words[0] ?? command;
-  return (first.split("/").pop() || first).replace(/^["']|["']$/g, "").slice(0, 40);
-}
-var AGENTS = {
-  claude: {
-    kind: "claude",
-    label: "Claude Code",
-    bins: ["claude"],
-    install: "curl -fsSL https://claude.ai/install.sh | bash",
-    installWindows: "irm https://claude.ai/install.ps1 | iex",
-    signIn: "claude auth login",
-    login: ["auth", "login"],
-    update: "claude update",
-    help: ["--help"],
-    status: { args: ["auth", "status"], ok: (out) => /"loggedIn"\s*:\s*true/.test(out) },
-    // The designer's own settings (allow rules, MCP servers, skills), edits in the project accepted.
-    // A run can't prompt: `-p` refuses what would ask (checked; `--permission-prompts none` says the
-    // same, but older versions don't know it). Reading the user's skills is allowed, read-only: its
-    // chat would ask before a skill reads its other files there, and a run can't answer.
-    // Partial messages: its output comes while it thinks too, so Pilot sees a long think isn't a stalled run (Job.activeAt).
-    args: ({ resume, readDirs = [] }) => [
-      "-p",
-      "--output-format",
-      "stream-json",
-      "--verbose",
-      "--include-partial-messages",
-      "--permission-mode",
-      "acceptEdits",
-      "--allowedTools",
-      "Read(~/.claude/skills/**)",
-      ...readDirs.flatMap((d) => ["--add-dir", d]),
-      ...resume ? ["--resume", resume] : []
-    ],
-    parse: parseStream,
-    skills: { project: [".claude/skills"], home: [".claude/skills"] },
-    invokeSkill: (name) => `/${name}`,
-    projectSettings: ".claude/settings.local.json"
-  },
-  codex: {
-    kind: "codex",
-    label: "Codex",
-    bins: ["codex"],
-    install: "npm install -g @openai/codex",
-    signIn: "codex login",
-    login: ["login"],
-    update: "npm install -g @openai/codex@latest",
-    help: ["exec", "--help"],
-    status: { args: ["login", "status"], ok: (_out, code) => code === 0 },
-    // Its sandbox in the mode its chat uses for a project (writes in the project), with the designer's
-    // own settings for the rest (network, web search, rules). `exec` never asks: what would is refused.
-    // On Windows the sandbox needs a mode, or a run is read-only; "unelevated" needs no admin rights.
-    args: ({ resume, images = [], platform = process.platform }) => [
-      "exec",
-      "--json",
-      "-s",
-      "workspace-write",
-      ...platform === "win32" ? ["-c", 'windows.sandbox="unelevated"'] : [],
-      "--skip-git-repo-check",
-      ...images.flatMap((i) => ["-i", i]),
-      ...resume ? ["resume", resume] : [],
-      "-"
-    ],
-    parse: parseCodex,
-    skills: { project: [".agents/skills"], home: [".agents/skills", ".codex/skills"] },
-    invokeSkill: (name) => "$" + name,
-    projectSettings: ".codex/config.toml"
-  },
-  cursor: {
-    kind: "cursor",
-    label: "Cursor",
-    bins: ["cursor-agent", "agent"],
-    install: "curl https://cursor.com/install -fsS | bash",
-    installWindows: "irm 'https://cursor.com/install?win32=true' | iex",
-    signIn: "cursor-agent login",
-    login: ["login"],
-    update: "cursor-agent update",
-    help: ["--help"],
-    status: { args: ["status"], ok: (out) => /logged in/i.test(out) && !/not logged in/i.test(out) },
-    keyEnv: "CURSOR_API_KEY",
-    // Its allowlist mode, not its sandbox: the sandbox doesn't exist on Windows and fails on Ubuntu's
-    // default AppArmor settings. Without `--force`, a run is refused what the user's allowlist doesn't
-    // allow (it can't ask): writes outside the project, web fetches, shell commands. Checked on all three.
-    args: ({ resume }) => ["-p", "--output-format", "stream-json", "--trust", "--sandbox", "disabled", ...resume ? ["--resume", resume] : []],
-    parse: parseStream,
-    skills: { project: [".agents/skills", ".cursor/skills"], home: [".cursor/skills"] },
-    invokeSkill: (name) => `/${name}`,
-    projectSettings: ".cursor/cli.json"
-  }
-};
-function installCommand(cli, platform = process.platform) {
-  return platform === "win32" && cli.installWindows ? cli.installWindows : cli.install;
-}
-function isAgentKind(value) {
-  return typeof value === "string" && AGENT_KINDS.includes(value);
-}
-function findBin(names, env = process.env, platform = process.platform, home = homedir()) {
-  const win = platform === "win32";
-  const exts = win ? (env.PATHEXT ?? ".EXE;.CMD;.BAT").split(";").filter(Boolean).map((e) => e.toLowerCase()) : [""];
-  const dirs = [...(env.PATH ?? env.Path ?? "").split(win ? ";" : delimiter), join(home, ".local", "bin")].filter(Boolean);
-  for (const name of names) {
-    for (const dir of dirs) {
-      for (const ext of exts) {
-        const file = join(dir, name + ext);
-        try {
-          if (statSync(file).isFile()) return file;
-        } catch {
-        }
+var MAX_PROPS = 20;
+function propsOf(value) {
+  if (!Array.isArray(value)) return void 0;
+  const scalar = (v) => typeof v === "string" || typeof v === "number" || typeof v === "boolean";
+  const props = value.flatMap((p) => {
+    const name = typeof p?.name === "string" ? p.name.trim().slice(0, 60) : "";
+    const type = ["options", "boolean", "text", "number"].includes(p?.type) ? p.type : null;
+    if (!name || !type) return [];
+    const options = Array.isArray(p.options) ? [...new Set(p.options.filter(scalar).map(String))].slice(0, 30) : [];
+    if (type === "options" && !options.length) return [];
+    return [
+      {
+        name,
+        type,
+        ...type === "options" ? { options } : {},
+        ...scalar(p.default) ? { default: p.default } : {},
+        ...typeof p.description === "string" && p.description.trim() ? { description: p.description.trim().slice(0, 120) } : {}
       }
-    }
-  }
-  return null;
-}
-function agentFromEnv(env = process.env) {
-  if (env.CLAUDECODE || env.CLAUDE_CODE_ENTRYPOINT) return "claude";
-  if (env.CURSOR_AGENT || env.CURSOR_TRACE_ID) return "cursor";
-  if (env.CODEX_SANDBOX || env.CODEX_SANDBOX_NETWORK_DISABLED || env.CODEX_MANAGED_BY_NPM || env.CODEX_THREAD_ID) return "codex";
-  return null;
-}
-async function missingFlags(cli, bin, run = exec) {
-  const flags = [...new Set(cli.args({ resume: "session", readDirs: ["dir"], images: ["image.png"] }).filter((a) => a.startsWith("--")))];
-  let help;
-  try {
-    help = await run(bin, cli.help, { timeoutMs: 15e3 });
-  } catch {
-    return null;
-  }
-  const text = `${help.stdout}
-${help.stderr}`;
-  if (help.killed || !text.trim() || !flags.some((f) => listed(text, f))) return null;
-  return flags.filter((f) => !listed(text, f));
-}
-function listed(text, flag) {
-  return new RegExp(`(^|[^\\w-])${flag.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\w-])`).test(text);
-}
-async function detectAgents(kinds = AGENT_KINDS) {
-  const found = await Promise.all(
-    kinds.map(async (kind) => {
-      const cli = AGENTS[kind];
-      const bin = findBin(cli.bins);
-      if (!bin) return null;
-      if (cli.keyEnv && process.env[cli.keyEnv]) return { kind, bin, signedIn: true };
-      const { stdout, stderr, code } = await exec(bin, cli.status.args, { timeoutMs: 15e3 });
-      return { kind, bin, signedIn: cli.status.ok(stdout + stderr, code) };
-    })
-  );
-  return found.filter((a) => !!a);
-}
-function exec(bin, args, options = {}) {
-  return new Promise((resolve5) => {
-    const shell = process.platform === "win32" && /\.(cmd|bat)$/i.test(bin);
-    const child = shell ? spawn([bin, ...args].map(quoteForCmd).join(" "), { cwd: options.cwd, shell: true, windowsHide: true, env: options.env ?? childEnv() }) : spawn(bin, args, { cwd: options.cwd, windowsHide: true, env: options.env ?? childEnv() });
-    let stdout = "";
-    let stderr = "";
-    let killed = false;
-    const kill = () => {
-      killed = true;
-      if (process.platform === "win32" && child.pid) spawnSync("taskkill", ["/pid", String(child.pid), "/T", "/F"], { windowsHide: true, stdio: "ignore" });
-      else child.kill();
-    };
-    child.stdout?.on("data", (d) => {
-      const text = d.toString();
-      stdout += text;
-      options.onStdout?.(text);
-    });
-    child.stderr?.on("data", (d) => {
-      const text = d.toString();
-      stderr += text;
-      options.onStderr?.(text);
-    });
-    const timer = options.timeoutMs ? setTimeout(kill, options.timeoutMs) : null;
-    options.signal?.addEventListener("abort", kill, { once: true });
-    const finish = (code) => {
-      if (timer) clearTimeout(timer);
-      options.signal?.removeEventListener("abort", kill);
-      resolve5({ stdout, stderr, code, killed });
-    };
-    child.on("error", (e) => {
-      stderr += String(e);
-      finish(-1);
-    });
-    child.on("close", finish);
-    child.stdin?.on("error", () => {
-    });
-    child.stdin?.end(options.input ?? "");
+    ];
   });
+  return props.length ? props.slice(0, MAX_PROPS) : void 0;
 }
-function quoteForCmd(arg) {
-  return /^[\w\-.:\\/=,]+$/.test(arg) ? arg : `"${arg.replace(/"/g, '""')}"`;
+function projectNameOf(value) {
+  return typeof value === "string" && /^[\w@./-]{1,120}$/.test(value.trim()) ? value.trim() : void 0;
 }
-function childEnv(env = process.env) {
-  const { CLAUDECODE: _a, CLAUDE_CODE_ENTRYPOINT: _b, ...rest } = env;
-  return rest;
-}
-function jsonLine(line) {
-  const text = line.trim();
-  if (!text.startsWith("{")) return null;
+function originOf(url) {
   try {
-    return JSON.parse(text);
+    const u = new URL(url.includes("://") ? url : `http://${url}`);
+    return u.protocol === "http:" || u.protocol === "https:" ? u.origin : null;
   } catch {
     return null;
   }
 }
-function textOf(message) {
-  const content = message?.content;
-  if (typeof content === "string") return content;
-  if (!Array.isArray(content)) return "";
-  return content.filter((c) => c?.type === "text" && typeof c.text === "string").map((c) => c.text).join("");
+function isLocalHost(hostname) {
+  const h = hostname.toLowerCase().replace(/^\[|\]$/g, "").replace(/\.$/, "");
+  if (!h) return false;
+  if (h === "localhost" || h === "0.0.0.0" || h === "::1" || h === "::") return true;
+  if (/\.(localhost|local|test|internal|lan|home\.arpa|ts\.net)$/.test(h)) return true;
+  const v4 = /^(\d{1,3})\.(\d{1,3})\.\d{1,3}\.\d{1,3}$/.exec(h);
+  if (v4) {
+    const [a, b] = [Number(v4[1]), Number(v4[2])];
+    return a === 127 || a === 10 || a === 172 && b >= 16 && b <= 31 || a === 192 && b === 168 || a === 169 && b === 254;
+  }
+  if (h.includes(":")) return /^f[cd][0-9a-f]{2}:/.test(h) || /^fe[89ab][0-9a-f]:/.test(h);
+  return !h.includes(".");
 }
-function lastLines(text) {
-  return text.trim().split("\n").slice(-3).join("\n").slice(0, 500);
+function originKey(origin) {
+  return origin.replace(/^(https?:\/\/)(?:127\.0\.0\.1|\[::1\])(?=[:/]|$)/, "$1localhost").replace(/\/$/, "");
 }
-
-// src/run.ts
-import { randomUUID as randomUUID2 } from "crypto";
-import { existsSync as existsSync8 } from "fs";
-import { basename as basename7 } from "path";
 
 // ../protocol/src/types.ts
 function mentionText(reference) {
@@ -927,122 +723,328 @@ function removalNote(c) {
   return `${note} It comes from \`${source.selector}\`${shared}${also}.`;
 }
 
-// ../protocol/src/bridge.ts
-var BRIDGE_VERSION = 10;
-var DEFAULT_BRIDGE_PORT = 4747 + BRIDGE_VERSION;
-var SKILL_NAME = /^[A-Za-z0-9][\w.:-]{0,63}$/;
-var MAX_CHOICES = 4;
-function conditionResultsOf(value) {
-  if (!Array.isArray(value)) return void 0;
-  const text = (v, max) => typeof v === "string" && v.trim() && !/[{}<>]/.test(v) ? v.trim().slice(0, max) : void 0;
-  const out = [];
-  for (const item of value.slice(0, 50)) {
-    const c = item;
-    const element = Number.isInteger(c?.element) && c?.element >= 1 && c?.element <= 1e3 ? c?.element : void 0;
-    const words = text(c?.words, 300);
-    if (!element || !words) continue;
-    const selector = text(c?.selector, 300);
-    const result = {
-      element,
-      words,
-      ...text(c?.label, 40) ? { label: text(c?.label, 40) } : {},
-      ...selector?.includes("&") ? { selector } : {},
-      ...text(c?.media, 200) ? { media: text(c?.media, 200) } : {},
-      ...text(c?.container, 200) ? { container: text(c?.container, 200) } : {}
-    };
-    if (result.label || result.selector || result.media || result.container) out.push(result);
+// src/agents.ts
+import { spawn, spawnSync } from "child_process";
+import { statSync } from "fs";
+import { homedir } from "os";
+import { delimiter, join } from "path";
+var AGENT_KINDS = ["claude", "codex", "cursor"];
+var NOTHING_PRINTED = "The agent printed nothing.";
+function refusedOf(value) {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((v) => {
+    const r = v;
+    const text = (k) => typeof r?.[k] === "string" && r[k].trim() ? r[k].trim().slice(0, 200) : null;
+    const mcp = text("mcp");
+    const command = text("command");
+    const web = text("web");
+    const tool = text("tool");
+    return mcp ? [{ mcp }] : command ? [{ command }] : web ? [{ web }] : tool ? [{ tool }] : [];
+  });
+}
+function denialOf(d) {
+  if (typeof d?.tool_name !== "string") return [];
+  const input = d.tool_input && typeof d.tool_input === "object" ? d.tool_input : {};
+  const mcp = /^mcp__(.+?)__/.exec(d.tool_name);
+  if (mcp?.[1]) return [{ mcp: mcp[1] }];
+  if (d.tool_name === "Bash" && typeof input.command === "string" && input.command.trim()) return [{ command: input.command.trim() }];
+  const host = typeof input.url === "string" ? /^https?:\/\/([^/:]+)/.exec(input.url)?.[1] : void 0;
+  if (d.tool_name === "WebFetch" && host) return [{ web: host }];
+  return [{ tool: d.tool_name }];
+}
+function parseStream(stdout) {
+  let session;
+  let reply;
+  let error;
+  let refused;
+  for (const line of stdout.split("\n")) {
+    const event = jsonLine(line);
+    if (!event) continue;
+    if (typeof event.session_id === "string") session = event.session_id;
+    if (event.type === "assistant") {
+      const text = textOf(event.message);
+      if (text.trim()) reply = text.trim();
+    }
+    if (event.type === "result") {
+      if (event.is_error) error = String(event.result ?? event.error ?? "The agent stopped with an error.");
+      else if (!reply && typeof event.result === "string" && event.result.trim()) reply = event.result.trim();
+      if (Array.isArray(event.permission_denials)) refused = event.permission_denials.flatMap(denialOf);
+    }
   }
-  return out.length ? out : void 0;
+  if (!session && !reply && !error) error = lastLines(stdout) || NOTHING_PRINTED;
+  return { session, reply, error, ...refused?.length ? { refused } : {} };
 }
-function questionOf(value) {
-  const q = value;
-  if (typeof q?.text !== "string" || !q.text.trim()) return void 0;
-  const choices = (Array.isArray(q.choices) ? q.choices : []).filter((c) => typeof c === "string").map((c) => c.trim().slice(0, 60)).filter(Boolean).slice(0, MAX_CHOICES);
-  const element = Number.isInteger(q.element) && q.element >= 1 && q.element <= 1e3 ? q.element : void 0;
-  return { text: q.text.trim().slice(0, 500), ...choices.length ? { choices } : {}, ...element ? { element } : {} };
+function parseCodex(stdout) {
+  let session;
+  let reply;
+  let error;
+  for (const line of stdout.split("\n")) {
+    const event = jsonLine(line);
+    if (!event) continue;
+    if (event.type === "thread.started" && typeof event.thread_id === "string") session = event.thread_id;
+    const item = event.item;
+    if (event.type === "item.completed" && item?.type === "agent_message" && item.text?.trim()) reply = item.text.trim();
+    if (event.type === "error" || event.type === "turn.failed") {
+      const e = event.error;
+      error = String(event.message ?? e?.message ?? "The agent stopped with an error.");
+    }
+  }
+  if (!session && !reply && !error) error = lastLines(stdout) || NOTHING_PRINTED;
+  return { session, reply, error };
 }
-function sessionOf(value) {
-  const s = value;
-  if (typeof s?.agent !== "string" || !/^[a-z]{1,20}$/.test(s.agent)) return void 0;
-  if (typeof s.id !== "string" || !/^[A-Za-z0-9][A-Za-z0-9-]{7,99}$/.test(s.id)) return void 0;
-  return { agent: s.agent, id: s.id };
-}
-function allowOf(value) {
-  if (typeof value !== "string") return void 0;
-  const text = value.replace(/\s+/g, " ").trim();
-  return text ? text.slice(0, 500) : void 0;
-}
-function jobErrorOf(value) {
-  const e = value;
-  if (typeof e?.title !== "string" || !e.title.trim()) return void 0;
-  return { title: e.title.trim().slice(0, 200), detail: typeof e.detail === "string" ? e.detail.trim().slice(0, 1e3) : "" };
-}
-var SETUP_STATES = ["not-installed", "not-signed-in", "signing-in"];
-function setupOf(value) {
-  const s = value;
-  if (!s || !SETUP_STATES.includes(s.state) || typeof s.command !== "string") return void 0;
-  const text = (v, max) => typeof v === "string" && v.trim() ? v.trim().slice(0, max) : void 0;
-  const agent = text(s.agent, 60);
-  const url = text(s.url, 2e3);
-  const error = text(s.error, 500);
+function refusedNote(cli, refused) {
+  const servers = /* @__PURE__ */ new Set();
+  const sites = /* @__PURE__ */ new Set();
+  const programs = /* @__PURE__ */ new Set();
+  const files = /* @__PURE__ */ new Set();
+  for (const r of refused ?? []) {
+    if ("mcp" in r) servers.add(r.mcp);
+    else if ("web" in r) sites.add(r.web);
+    else if ("command" in r) programs.add(program(r.command));
+    else files.add(FILE_TOOLS[r.tool] ?? `using ${r.tool}`);
+  }
+  const allowable = [
+    ...[...servers].map((m) => ({ ask: `the ${m} MCP server`, said: `the \`${m}\` MCP server` })),
+    ...[...sites].map((w) => ({ ask: `fetching ${w}`, said: `fetching \`${w}\`` }))
+  ];
+  const said = [...allowable.map((a) => a.said), ...programs.size ? [`running ${list([...programs].map((p) => `\`${p}\``))}`] : [], ...files];
+  if (!said.length) return null;
+  const head = `**Not allowed in this run** (${cli.label} can't ask you here, as in its chat): ${list(said)}.`;
+  if (!allowable.length) return { note: head };
+  const them = allowable.length > 1 ? "them" : "it";
   return {
-    state: s.state,
-    command: s.command.trim().slice(0, 500),
-    ...agent ? { agent } : {},
-    ...s.canSignIn === true ? { canSignIn: true } : {},
-    ...url && /^https:\/\/[^\s"'<>]+$/.test(url) ? { url } : {},
-    ...error ? { error } : {}
+    note: `${head} To allow ${allowable.length > 1 ? "the MCP servers and sites" : servers.size ? "the MCP server" : "the site"}, copy the instructions for ${cli.label}.`,
+    allow: `Allow ${list(allowable.map((a) => a.ask))} in this project's ${cli.label} settings (${cli.projectSettings}), so Pilot's runs here can use ${them}.`
   };
 }
-var MAX_PROPS = 20;
-function propsOf(value) {
-  if (!Array.isArray(value)) return void 0;
-  const scalar = (v) => typeof v === "string" || typeof v === "number" || typeof v === "boolean";
-  const props = value.flatMap((p) => {
-    const name = typeof p?.name === "string" ? p.name.trim().slice(0, 60) : "";
-    const type = ["options", "boolean", "text", "number"].includes(p?.type) ? p.type : null;
-    if (!name || !type) return [];
-    const options = Array.isArray(p.options) ? [...new Set(p.options.filter(scalar).map(String))].slice(0, 30) : [];
-    if (type === "options" && !options.length) return [];
-    return [
-      {
-        name,
-        type,
-        ...type === "options" ? { options } : {},
-        ...scalar(p.default) ? { default: p.default } : {},
-        ...typeof p.description === "string" && p.description.trim() ? { description: p.description.trim().slice(0, 120) } : {}
+var FILE_TOOLS = {
+  Write: "writing files outside the project",
+  Edit: "editing files outside the project",
+  MultiEdit: "editing files outside the project",
+  NotebookEdit: "editing files outside the project",
+  Read: "reading files outside the project"
+};
+function list(items) {
+  return items.length < 2 ? items[0] ?? "" : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`;
+}
+function program(command) {
+  const words = command.trim().split(/\s+/);
+  const first = words.find((w) => !/^[A-Za-z_]\w*=/.test(w)) ?? words[0] ?? command;
+  return (first.split("/").pop() || first).replace(/^["']|["']$/g, "").slice(0, 40);
+}
+var AGENTS = {
+  claude: {
+    kind: "claude",
+    label: "Claude Code",
+    bins: ["claude"],
+    install: "curl -fsSL https://claude.ai/install.sh | bash",
+    installWindows: "irm https://claude.ai/install.ps1 | iex",
+    signIn: "claude auth login",
+    login: ["auth", "login"],
+    update: "claude update",
+    help: ["--help"],
+    status: { args: ["auth", "status"], ok: (out) => /"loggedIn"\s*:\s*true/.test(out) },
+    // The designer's own settings (allow rules, MCP servers, skills), edits in the project accepted.
+    // A run can't prompt: `-p` refuses what would ask (checked; `--permission-prompts none` says the
+    // same, but older versions don't know it). Reading the user's skills is allowed, read-only: its
+    // chat would ask before a skill reads its other files there, and a run can't answer.
+    // Partial messages: its output comes while it thinks too, so Pilot sees a long think isn't a stalled run (Job.activeAt).
+    args: ({ resume, readDirs = [] }) => [
+      "-p",
+      "--output-format",
+      "stream-json",
+      "--verbose",
+      "--include-partial-messages",
+      "--permission-mode",
+      "acceptEdits",
+      "--allowedTools",
+      "Read(~/.claude/skills/**)",
+      ...readDirs.flatMap((d) => ["--add-dir", d]),
+      ...resume ? ["--resume", resume] : []
+    ],
+    parse: parseStream,
+    skills: { project: [".claude/skills"], home: [".claude/skills"] },
+    invokeSkill: (name) => `/${name}`,
+    projectSettings: ".claude/settings.local.json"
+  },
+  codex: {
+    kind: "codex",
+    label: "Codex",
+    bins: ["codex"],
+    install: "npm install -g @openai/codex",
+    signIn: "codex login",
+    login: ["login"],
+    update: "npm install -g @openai/codex@latest",
+    help: ["exec", "--help"],
+    status: { args: ["login", "status"], ok: (_out, code) => code === 0 },
+    // Its sandbox in the mode its chat uses for a project (writes in the project), with the designer's
+    // own settings for the rest (network, web search, rules). `exec` never asks: what would is refused.
+    // On Windows the sandbox needs a mode, or a run is read-only; "unelevated" needs no admin rights.
+    args: ({ resume, images = [], platform = process.platform }) => [
+      "exec",
+      "--json",
+      "-s",
+      "workspace-write",
+      ...platform === "win32" ? ["-c", 'windows.sandbox="unelevated"'] : [],
+      "--skip-git-repo-check",
+      ...images.flatMap((i) => ["-i", i]),
+      ...resume ? ["resume", resume] : [],
+      "-"
+    ],
+    parse: parseCodex,
+    skills: { project: [".agents/skills"], home: [".agents/skills", ".codex/skills"] },
+    invokeSkill: (name) => "$" + name,
+    projectSettings: ".codex/config.toml"
+  },
+  cursor: {
+    kind: "cursor",
+    label: "Cursor",
+    bins: ["cursor-agent", "agent"],
+    install: "curl https://cursor.com/install -fsS | bash",
+    installWindows: "irm 'https://cursor.com/install?win32=true' | iex",
+    signIn: "cursor-agent login",
+    login: ["login"],
+    update: "cursor-agent update",
+    help: ["--help"],
+    status: { args: ["status"], ok: (out) => /logged in/i.test(out) && !/not logged in/i.test(out) },
+    keyEnv: "CURSOR_API_KEY",
+    // Its allowlist mode, not its sandbox: the sandbox doesn't exist on Windows and fails on Ubuntu's
+    // default AppArmor settings. Without `--force`, a run is refused what the user's allowlist doesn't
+    // allow (it can't ask): writes outside the project, web fetches, shell commands. Checked on all three.
+    args: ({ resume }) => ["-p", "--output-format", "stream-json", "--trust", "--sandbox", "disabled", ...resume ? ["--resume", resume] : []],
+    parse: parseStream,
+    skills: { project: [".agents/skills", ".cursor/skills"], home: [".cursor/skills"] },
+    invokeSkill: (name) => `/${name}`,
+    projectSettings: ".cursor/cli.json"
+  }
+};
+function installCommand(cli, platform = process.platform) {
+  return platform === "win32" && cli.installWindows ? cli.installWindows : cli.install;
+}
+function isAgentKind(value) {
+  return typeof value === "string" && AGENT_KINDS.includes(value);
+}
+function findBin(names, env = process.env, platform = process.platform, home = homedir()) {
+  const win = platform === "win32";
+  const exts = win ? (env.PATHEXT ?? ".EXE;.CMD;.BAT").split(";").filter(Boolean).map((e) => e.toLowerCase()) : [""];
+  const dirs = [...(env.PATH ?? env.Path ?? "").split(win ? ";" : delimiter), join(home, ".local", "bin")].filter(Boolean);
+  for (const name of names) {
+    for (const dir of dirs) {
+      for (const ext of exts) {
+        const file = join(dir, name + ext);
+        try {
+          if (statSync(file).isFile()) return file;
+        } catch {
+        }
       }
-    ];
-  });
-  return props.length ? props.slice(0, MAX_PROPS) : void 0;
+    }
+  }
+  return null;
 }
-function projectNameOf(value) {
-  return typeof value === "string" && /^[\w@./-]{1,120}$/.test(value.trim()) ? value.trim() : void 0;
+function agentFromEnv(env = process.env) {
+  if (env.CLAUDECODE || env.CLAUDE_CODE_ENTRYPOINT) return "claude";
+  if (env.CURSOR_AGENT || env.CURSOR_TRACE_ID) return "cursor";
+  if (env.CODEX_SANDBOX || env.CODEX_SANDBOX_NETWORK_DISABLED || env.CODEX_MANAGED_BY_NPM || env.CODEX_THREAD_ID) return "codex";
+  return null;
 }
-function originOf(url) {
+async function missingFlags(cli, bin, run = exec) {
+  const flags = [...new Set(cli.args({ resume: "session", readDirs: ["dir"], images: ["image.png"] }).filter((a) => a.startsWith("--")))];
+  let help;
   try {
-    const u = new URL(url.includes("://") ? url : `http://${url}`);
-    return u.protocol === "http:" || u.protocol === "https:" ? u.origin : null;
+    help = await run(bin, cli.help, { timeoutMs: 15e3 });
+  } catch {
+    return null;
+  }
+  const text = `${help.stdout}
+${help.stderr}`;
+  if (help.killed || !text.trim() || !flags.some((f) => listed(text, f))) return null;
+  return flags.filter((f) => !listed(text, f));
+}
+function listed(text, flag) {
+  return new RegExp(`(^|[^\\w-])${flag.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\w-])`).test(text);
+}
+async function detectAgents(kinds = AGENT_KINDS) {
+  const found = await Promise.all(
+    kinds.map(async (kind) => {
+      const cli = AGENTS[kind];
+      const bin = findBin(cli.bins);
+      if (!bin) return null;
+      if (cli.keyEnv && process.env[cli.keyEnv]) return { kind, bin, signedIn: true };
+      const { stdout, stderr, code } = await exec(bin, cli.status.args, { timeoutMs: 15e3 });
+      return { kind, bin, signedIn: cli.status.ok(stdout + stderr, code) };
+    })
+  );
+  return found.filter((a) => !!a);
+}
+function exec(bin, args, options = {}) {
+  return new Promise((resolve5) => {
+    const shell = process.platform === "win32" && /\.(cmd|bat)$/i.test(bin);
+    const child = shell ? spawn([bin, ...args].map(quoteForCmd).join(" "), { cwd: options.cwd, shell: true, windowsHide: true, env: options.env ?? childEnv() }) : spawn(bin, args, { cwd: options.cwd, windowsHide: true, env: options.env ?? childEnv() });
+    let stdout = "";
+    let stderr = "";
+    let killed = false;
+    const kill = () => {
+      killed = true;
+      if (process.platform === "win32" && child.pid) spawnSync("taskkill", ["/pid", String(child.pid), "/T", "/F"], { windowsHide: true, stdio: "ignore" });
+      else child.kill();
+    };
+    child.stdout?.on("data", (d) => {
+      const text = d.toString();
+      stdout += text;
+      options.onStdout?.(text);
+    });
+    child.stderr?.on("data", (d) => {
+      const text = d.toString();
+      stderr += text;
+      options.onStderr?.(text);
+    });
+    const timer = options.timeoutMs ? setTimeout(kill, options.timeoutMs) : null;
+    options.signal?.addEventListener("abort", kill, { once: true });
+    const finish = (code) => {
+      if (timer) clearTimeout(timer);
+      options.signal?.removeEventListener("abort", kill);
+      resolve5({ stdout, stderr, code, killed });
+    };
+    child.on("error", (e) => {
+      stderr += String(e);
+      finish(-1);
+    });
+    child.on("close", finish);
+    child.stdin?.on("error", () => {
+    });
+    child.stdin?.end(options.input ?? "");
+  });
+}
+function quoteForCmd(arg) {
+  return /^[\w\-.:\\/=,]+$/.test(arg) ? arg : `"${arg.replace(/"/g, '""')}"`;
+}
+function childEnv(env = process.env) {
+  const { CLAUDECODE: _a, CLAUDE_CODE_ENTRYPOINT: _b, ...rest } = env;
+  return rest;
+}
+function jsonLine(line) {
+  const text = line.trim();
+  if (!text.startsWith("{")) return null;
+  try {
+    return JSON.parse(text);
   } catch {
     return null;
   }
 }
-function isLocalHost(hostname) {
-  const h = hostname.toLowerCase().replace(/^\[|\]$/g, "").replace(/\.$/, "");
-  if (!h) return false;
-  if (h === "localhost" || h === "0.0.0.0" || h === "::1" || h === "::") return true;
-  if (/\.(localhost|local|test|internal|lan|home\.arpa|ts\.net)$/.test(h)) return true;
-  const v4 = /^(\d{1,3})\.(\d{1,3})\.\d{1,3}\.\d{1,3}$/.exec(h);
-  if (v4) {
-    const [a, b] = [Number(v4[1]), Number(v4[2])];
-    return a === 127 || a === 10 || a === 172 && b >= 16 && b <= 31 || a === 192 && b === 168 || a === 169 && b === 254;
-  }
-  if (h.includes(":")) return /^f[cd][0-9a-f]{2}:/.test(h) || /^fe[89ab][0-9a-f]:/.test(h);
-  return !h.includes(".");
+function textOf(message) {
+  const content = message?.content;
+  if (typeof content === "string") return content;
+  if (!Array.isArray(content)) return "";
+  return content.filter((c) => c?.type === "text" && typeof c.text === "string").map((c) => c.text).join("");
 }
-function originKey(origin) {
-  return origin.replace(/^(https?:\/\/)(?:127\.0\.0\.1|\[::1\])(?=[:/]|$)/, "$1localhost").replace(/\/$/, "");
+function lastLines(text) {
+  return text.trim().split("\n").slice(-3).join("\n").slice(0, 500);
 }
+
+// src/run.ts
+import { randomUUID as randomUUID2 } from "crypto";
+import { existsSync as existsSync8 } from "fs";
+import { basename as basename7 } from "path";
 
 // src/server.ts
 import { createServer } from "http";
@@ -4578,7 +4580,7 @@ async function pickSite(bridge, options, out) {
       else
         say(
           page.origin,
-          `Pilot is open on ${page.origin}, but its loader doesn't say which project it is (set up before 0.15). If it's this one, ask your agent to run npx usepilot@latest update here, or start with npx usepilot --url ${page.origin}.`
+          `Pilot is open on ${page.origin}, but its loader doesn't say which project it is (set up before 0.15). If it's this one, ask your agent to run npx ${PACKAGE_SPEC} update here, or start with npx usepilot --url ${page.origin}.`
         );
     }
     say("none", `Waiting for a page of ${name}: open your app in the browser (with its dev server running).`);
@@ -4857,12 +4859,15 @@ function alive(pid) {
 }
 
 export {
+  BRIDGE_VERSION,
+  DEFAULT_BRIDGE_PORT,
+  FORK_REPO,
+  PACKAGE_SPEC,
   AGENTS,
   installCommand,
   isAgentKind,
   agentFromEnv,
   detectAgents,
-  BRIDGE_VERSION,
   configFile,
   saveAgent,
   markSetUp,

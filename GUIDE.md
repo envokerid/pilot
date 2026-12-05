@@ -31,7 +31,7 @@ How to use Pilot, task by task. This guide is for **usepilot 0.25.0**: it ships 
 
 ## Setting up
 
-1. **Add Pilot to the project**: ask your agent, in the project, to *run `npx usepilot@latest init` and follow what it prints*. It installs Pilot as a dev dependency, loads it in development only (Pilot never ships to your live site), and sets it to start with your dev server. Pilot runs your agent's command-line tool for each job, not its chat window: if that isn't installed, your agent installs it, after asking you.
+1. **Add Pilot to the project**: ask your agent, in the project, to *run `npx usepilot@github:envokerid/pilot#npm init` and follow what it prints*. It installs Pilot as a dev dependency, loads it in development only (Pilot never ships to your live site), and sets it to start with your dev server. Pilot runs your agent's command-line tool for each job, not its chat window: if that isn't installed, your agent installs it, after asking you.
 2. **Restart your dev server** and open your app. Pilot opens on every page, and you can design right away. The dev server's terminal shows each job's progress (`[pilot]` lines).
 3. **Sign in once, when Pilot asks.** The first time you send something (Send, or a comment), Pilot opens your agent's sign-in page in your browser; what you sent waits, and goes once you've signed in. Already signed in to your agent's command-line tool? Nothing to do. To sign in in a terminal instead: `claude auth login`, `codex login` or `cursor-agent login`.
 
@@ -39,11 +39,13 @@ How to use Pilot, task by task. This guide is for **usepilot 0.25.0**: it ships 
 
 **A dev server Pilot can't start with?** Run `npx usepilot` in the project's folder, in a terminal beside it, and keep it running.
 
+**Over a Tailscale tailnet:** open the app from another device at its `*.ts.net` address and Pilot works there too: `init` sets the app up so the page reaches Pilot through the dev server (`/api/pilot`). Share the dev server with `tailscale serve`, never Funnel: anyone who can open the page can send Pilot jobs.
+
 **Choosing the agent:** Pilot uses the agent you set it up with. `npx usepilot init --agent codex` (or `claude`, `cursor`) switches, remembered for the project; then restart your dev server. (`npx usepilot --agent codex` does the same when you run Pilot that way.)
 
 **What the agent may do:** edit the project's files, and whatever you've already set it to always allow. Anything it would normally ask permission for is refused, since no one is there to answer; its reply says what was refused. For an MCP server or a website, the reply has a **Copy instructions** button: paste them into your agent's chat to allow it for this project. Commands are never allowed this way.
 
-**Updating:** run `npx usepilot@latest update` in the project's folder, then restart your dev server (and `npx usepilot`, if you run it).
+**Updating:** run `npx usepilot@github:envokerid/pilot#npm update` in the project's folder, then restart your dev server (and `npx usepilot`, if you run it).
 
 ## Opening, hiding and closing Pilot
 
@@ -256,7 +258,7 @@ The shortcuts with Option work in Pilot's own fields too, but not while you're t
 Pilot says when it's stuck: a red **!** on a toolbar button (hover it for what to do), a red warning on an element's corner, or a red reply in a thread.
 
 - **The toolbar doesn't appear.** Pilot only loads in development, in the browser. Press Option+P. If nothing happens, ask your agent to check where `usepilot/auto` is imported (Option+P is ignored while you type in the page's fields).
-- **"Pilot isn't running for this site"**: restart your dev server, which starts Pilot (its terminal says why, if it doesn't). Without that setup, run `npx usepilot` in the project's folder and keep it running. Its terminal says why it skipped the page (another project's page, or a loader set up before 0.15: run `npx usepilot@latest update`).
+- **"Pilot isn't running for this site"**: restart your dev server, which starts Pilot (its terminal says why, if it doesn't). Without that setup, run `npx usepilot` in the project's folder and keep it running. Its terminal says why it skipped the page (another project's page, or a loader set up before 0.15: run `npx usepilot@github:envokerid/pilot#npm update`).
 - **"Sign in to …"**: your agent isn't signed in. Click Send to open its sign-in page; what you sent goes once you've signed in. If the page doesn't open, or the sign-in doesn't finish, sign in in a terminal (see [Setting up](#setting-up)).
 - **Your agent's tool isn't installed**: ask your agent to install its command-line tool (or run the command Pilot shows). What you sent waits, and goes once it's ready.
 - **"… couldn't do this job"**: the dev server's terminal (or the one running `npx usepilot`) shows what the agent said.
@@ -281,8 +283,8 @@ Pilot says when it's stuck: a red **!** on a toolbar button (hover it for what t
 | --- | --- |
 | `usepilot dev -- <command>` | Run your dev server with Pilot in it, in a `package.json` script (`"dev": "usepilot dev -- vite"`); Vite and Next.js use their own way (`usepilot/vite`, `usepilot/next`), set up by `init` |
 | `npx usepilot` | Run Pilot for this project, beside a dev server Pilot doesn't start with. `--agent claude\|codex\|cursor` picks the agent, `--url <address>` gives the app's address when Pilot can't tell |
-| `npx usepilot@latest init` | Set Pilot up in a project (ask your agent to run it) |
-| `npx usepilot@latest update` | Update Pilot in this project |
+| `npx usepilot@github:envokerid/pilot#npm init` | Set Pilot up in a project (ask your agent to run it) |
+| `npx usepilot@github:envokerid/pilot#npm update` | Update Pilot in this project |
 | `npx usepilot guide` | Print this guide |
 | `npx usepilot help` | List the commands |
 
